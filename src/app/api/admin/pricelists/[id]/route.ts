@@ -92,10 +92,27 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   // update point membership
   if (b.pointIds) {
+    // ⏰ שעת סגירה לנקודה: מה שנשלח (pointCloseDates), ואם לא נשלח —
+    // מה שהיה, כדי ששמירה של משהו אחר לא תמחק אותה.
+    const prev = await prisma.pricelistPoint.findMany({
+      where: { pricelistId: id },
+      select: { pointId: true, closeDate: true },
+    });
+    const prevClose = new Map(prev.map((x) => [x.pointId, x.closeDate]));
+    const sent: Record<string, string | null> | undefined = b.pointCloseDates;
     await prisma.pricelistPoint.deleteMany({ where: { pricelistId: id } });
     await prisma.pricelistPoint.createMany({
-      data: b.pointIds.map((pid: string) => ({ pricelistId: id, pointId: pid })),
+      data: b.pointIds.map((pid: string) => ({
+        pricelistId: id,
+        pointId: pid,
+        closeDate:
+          sent && pid in sent ? (sent[pid] ? new Date(sent[pid]!) : null) : prevClose.get(pid) ?? null,
+      })),
     });
+  }
+  // 🔶 "סגור ללקוחות" — סוגר את כולם, גם נקודות עם שעה משלהן
+  if (b.clearPointCloseDates === true) {
+    await prisma.pricelistPoint.updateMany({ where: { pricelistId: id }, data: { closeDate: null } });
   }
 
   return NextResponse.json(list);

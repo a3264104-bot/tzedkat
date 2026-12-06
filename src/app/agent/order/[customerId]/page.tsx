@@ -410,9 +410,11 @@ export default async function AgentOrderPage({
   // ⚠️ הנציג עומד מול הלקוח - זה **הרגע הכי טוב** לגלות את זה,
   // כי אפשר להזין כרטיס חדש במקום. גילוי אחרי החלוקה משמעו
   // רדיפה אחרי הלקוח.
+  // 💳 גם כרטיס שנדחה בחיוב (cardNeedsUpdate) — כמו כרטיס שפג
+  const cardNeedsUpdate = !!(targetCustomer as any).cardNeedsUpdate;
   const cardExpired =
     !!targetCustomer.paymentToken &&
-    !canChargeCard((targetCustomer as any).cardExpiry);
+    (cardNeedsUpdate || !canChargeCard((targetCustomer as any).cardExpiry));
   const hasPaymentToken =
     !!targetCustomer.paymentToken && !cardExpired;
 
@@ -638,7 +640,9 @@ export default async function AgentOrderPage({
         cardExpiryWarning={
           isCashCustomer
             ? null
-            : expiryMessage((targetCustomer as any).cardExpiry)
+            : cardNeedsUpdate
+              ? "כרטיס האשראי של הלקוח נדחה בחיוב האחרון (ייתכן שבוטל או נחסם). יש להזין כרטיס חדש, או לסמן מזומן."
+              : expiryMessage((targetCustomer as any).cardExpiry)
         }
         // §60: לקוח מזומן לא נדרש לכרטיס בהזמנת נציג
         cardVerified={hasPaymentToken || isCashCustomer}

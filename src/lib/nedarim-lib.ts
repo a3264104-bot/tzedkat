@@ -291,6 +291,12 @@ export async function chargeToken(params: ChargeParams): Promise<ChargeResult> {
     "לא תקין",
     "נחסם",
     "כרטיס לא",
+    // 💳 כרטיס שבוטל / נגנב / נחסם — כל דחייה של הכרטיס עצמו
+    "חסום",
+    "מבוטל",
+    "גנוב",
+    "סירוב",
+    "stolen",
   ];
   const cardProblem = cardProblemKeywords.some((k) => combined.includes(k));
 
