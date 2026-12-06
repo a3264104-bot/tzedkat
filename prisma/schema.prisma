@@ -572,6 +572,8 @@ model PricelistPoint {
   pricelist     Pricelist @relation(fields: [pricelistId], references: [id], onDelete: Cascade)
   pointId       String
   point         DeliveryPoint @relation(fields: [pointId], references: [id], onDelete: Cascade)
+  // ⏰ שעת סגירה משלה לנקודה (ריק = כמו המכירה) — sale-close-lib
+  closeDate     DateTime?
   @@unique([pricelistId, pointId])
 
   // §399: ⚡ אינדקסים — Postgres לא יוצר אינדקס למפתח זר לבד

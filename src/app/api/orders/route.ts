@@ -1,4 +1,5 @@
 import { isCashFor, newOrderPaymentMethod } from "@/lib/cash-customer";
+import { isClosedForPoint } from "@/lib/sale-close-lib";
 import { loadAgentPrices, usableSavedPrice, isHiddenProduct } from "@/lib/agent-prices-lib";
 import { NextResponse } from "next/server";
 // §202: תוקף כרטיס האשראי
@@ -372,10 +373,13 @@ export async function POST(req: Request) {
     //
     // §206: המנהל עובר. הוא זה שקבע את שעת הסגירה, והוא זה
     // שמחזיק את הספירה מול הספק.
+    // ⏰ לפי הנקודה של ההזמנה — לנקודה יכולה להיות שעת סגירה משלה
     if (
       !isAdminOverride &&
-      pricelist.closeDate &&
-      new Date() > new Date(pricelist.closeDate)
+      isClosedForPoint(
+        pricelist.closeDate,
+        pricelist.points.find((x) => x.pointId === data.pointId)?.closeDate
+      )
     ) {
       return NextResponse.json(
         { error: "מועד ההרשמה למכירה זו הסתיים" },

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { editDeadlineForPoint } from "@/lib/sale-close-lib";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { sendOrderUpdatedEmail, sendOrderCancelledEmail } from "@/lib/order-update-email";
@@ -53,7 +54,18 @@ async function checkEditable(orderId: string, customerId: string) {
     };
   }
   // §16: editDeadline קודם, אם ריק — fallback ל-closeDate
-  const deadline = order.pricelist?.editDeadline || order.pricelist?.closeDate;
+  // ⏰ נקודה עם שעת סגירה משלה — עד אז לפחות (sale-close-lib)
+  const pp = order.pricelistId
+    ? await prisma.pricelistPoint.findUnique({
+        where: { pricelistId_pointId: { pricelistId: order.pricelistId, pointId: order.pointId } },
+        select: { closeDate: true },
+      })
+    : null;
+  const deadline = editDeadlineForPoint(
+    order.pricelist?.editDeadline,
+    order.pricelist?.closeDate,
+    pp?.closeDate
+  );
   if (deadline && new Date(deadline) < new Date()) {
     return {
       ok: false as const,

@@ -11,6 +11,7 @@
 // עקרון מרכזי: לא משכפלים לוגיקה. המכירה, המוצרים, המחירים והוולידציות
 // הם בדיוק אותם של האתר.
 
+import { isClosedForPoint } from "@/lib/sale-close-lib";
 import { isCashFor, newOrderPaymentMethod } from "@/lib/cash-customer";
 import bcrypt from "bcryptjs";
 // §202: תוקף כרטיס האשראי
@@ -2337,7 +2338,14 @@ async function handleOrder(
     );
   }
   const now = new Date();
-  if (pricelist.closeDate && now > pricelist.closeDate) {
+  // ⏰ שעת סגירה של הנקודה של המתקשר, אם נקבעה לה
+  const myPoint = customer?.defaultPointId
+    ? await prisma.pricelistPoint.findUnique({
+        where: { pricelistId_pointId: { pricelistId: pricelist.id, pointId: customer.defaultPointId } },
+        select: { closeDate: true },
+      })
+    : null;
+  if (isClosedForPoint(pricelist.closeDate, myPoint?.closeDate, now)) {
     return yemotResponse(
       playMessage(prompt("sale_closed", "מועד ההרשמה למכירה הסתיים"))
     );

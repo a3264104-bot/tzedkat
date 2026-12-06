@@ -1,6 +1,7 @@
 import Link from "next/link";
 // §202: בדיקת תוקף כרטיס
 import { canChargeCard, expiryMessage } from "@/lib/card-expiry-lib";
+import { effectiveCloseDate } from "@/lib/sale-close-lib";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -111,8 +112,11 @@ export default async function OrderPage({
   });
 
   // מכירה פעילה אך מעבר לשעת הסגירה - סגורה להזמנות
-  const closed =
-    pricelist?.closeDate != null && new Date() > new Date(pricelist.closeDate);
+  // ⏰ שעת הסגירה של הנקודה של הלקוח, אם נקבעה לה (sale-close-lib)
+  const myPointClose =
+    pricelist?.points.find((x) => x.pointId === customerRecord.defaultPointId)?.closeDate ?? null;
+  const saleCloseForMe = effectiveCloseDate(pricelist?.closeDate, myPointClose);
+  const closed = saleCloseForMe != null && new Date() > saleCloseForMe;
   const notYetOpen =
     pricelist?.openDate != null && new Date() < new Date(pricelist.openDate);
 

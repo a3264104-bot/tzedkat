@@ -315,6 +315,7 @@ export default function PricelistsPage() {
                             method: "PATCH",
                             body: JSON.stringify({
                               closeDate: new Date().toISOString(),
+                              clearPointCloseDates: true,
                             }),
                           });
                           load();
@@ -624,6 +625,8 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
   const [allPoints, setAllPoints] = useState<any[]>([]);
   const [selProducts, setSelProducts] = useState<Record<string, { on: boolean; price: string }>>({});
   const [selPoints, setSelPoints] = useState<Record<string, boolean>>({});
+  // ⏰ שעת סגירה לפי נקודה (ריק = כמו המכירה)
+  const [pointClose, setPointClose] = useState<Record<string, string>>({});
   const [form, setForm] = useState({
     name: "",
     surcharge: "3",
@@ -666,6 +669,9 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
       const spt: Record<string, boolean> = {};
       for (const pt of points) spt[pt.id] = !!pl.points.find((x: any) => x.pointId === pt.id);
       setSelPoints(spt);
+      const pc: Record<string, string> = {};
+      for (const x of pl.points) if (x.closeDate) pc[x.pointId] = toLocalInput(x.closeDate);
+      setPointClose(pc);
     })();
   }, [id]);
 
@@ -709,6 +715,9 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
           deliveryDateEnd: form.deliveryDateEnd ? new Date(form.deliveryDateEnd).toISOString() : null,
           products,
           pointIds,
+          pointCloseDates: Object.fromEntries(
+            pointIds.map((pid) => [pid, pointClose[pid] ? new Date(pointClose[pid]).toISOString() : null])
+          ),
         }),
       });
       onDone();
@@ -903,6 +912,47 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
               </label>
             ))}
           </div>
+
+          {/* ⏰ שעת סגירה לפי נקודה — למשל טבריה ממשיכה כשכל השאר נסגרו */}
+          {allPoints.some((pt) => selPoints[pt.id]) && (
+            <details className="mt-2 border rounded-xl p-2" open={Object.values(pointClose).some(Boolean)}>
+              <summary className="text-sm font-bold cursor-pointer">
+                ⏰ שעת סגירה שונה לנקודה מסוימת
+                {Object.values(pointClose).filter(Boolean).length > 0 && (
+                  <span className="text-brand-rust"> · {Object.values(pointClose).filter(Boolean).length} נקודות</span>
+                )}
+              </summary>
+              <p className="text-[11px] text-zinc-600 mt-1 mb-2 leading-relaxed">
+                ריק = נסגרת עם המכירה ({form.closeDate ? <HebrewDate date={form.closeDate} /> : "בלי שעת סגירה"}).
+                אפשר לתת לנקודה שעה מאוחרת יותר (ממשיכה להזמין אחרי שהשאר נסגרו) או מוקדמת יותר.
+                חל על לקוחות; נציג ומנהל מזינים הזמנות גם אחרי הסגירה.
+              </p>
+              <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                {allPoints
+                  .filter((pt) => selPoints[pt.id])
+                  .map((pt) => (
+                    <div key={pt.id} className="flex items-center gap-2 text-sm">
+                      <span className="flex-1 min-w-0 truncate">{pt.name}</span>
+                      <input
+                        type="datetime-local"
+                        value={pointClose[pt.id] ?? ""}
+                        onChange={(e) => setPointClose({ ...pointClose, [pt.id]: e.target.value })}
+                        className="input py-1 text-xs w-48"
+                      />
+                      {pointClose[pt.id] && (
+                        <button
+                          type="button"
+                          onClick={() => setPointClose({ ...pointClose, [pt.id]: "" })}
+                          className="text-xs text-zinc-500 underline"
+                        >
+                          נקה
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </details>
+          )}
         </div>
 
         <div>
