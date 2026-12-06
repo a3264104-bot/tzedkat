@@ -301,6 +301,8 @@ async function handle(req: Request): Promise<Response> {
       // בכל הרשומות, וה-@@index([phone]) עליו לא שירת דבר.
       phone: true,
       paymentToken: true,
+      // 💳 כרטיס שנדחה בחיוב — חוסם הזמנה כמו כרטיס שפג
+      cardNeedsUpdate: true,
       // §202: תוקף הכרטיס - לבדיקה לפני שמאפשרים הזמנה
       cardExpiry: true,
       // §60: לקוח מזומן מזמין בלי כרטיס
@@ -371,7 +373,9 @@ async function handle(req: Request): Promise<Response> {
   // הלקוח הזמין בטלפון, קיבל אישור, והחיוב נכשל אחרי החלוקה.
   // עכשיו הוא שומע את זה בשיחה ויכול לעדכן לפני שהוא מזמין.
   const cardUsable =
-    !!customer.paymentToken && canChargeCard((customer as any).cardExpiry);
+    !!customer.paymentToken &&
+    !(customer as any).cardNeedsUpdate &&
+    canChargeCard((customer as any).cardExpiry);
   // §396: הרגילה, או השבוע של הנקודה של המתקשר
   // §401: נשלף כאן (ולא למטה) — מזומן-למכירה תלוי במכירה שהוא שומע
   const activeSale = await saleForCustomer(activeSaleEarly, customer.defaultPointId);
@@ -404,6 +408,8 @@ async function handle(req: Request): Promise<Response> {
             // 🐛 הוא שמע "יש צורך באימות פרטי אשראי" - כאילו
             // מעולם לא הזין כרטיס. בפועל יש לו כרטיס, הוא פשוט
             // פג, והוא לא הבין למה נחסם אחרי שנתיים של הזמנות.
+            : !!customer.paymentToken && (customer as any).cardNeedsUpdate
+              ? "כרטיס האשראי שלך נדחה בחיוב האחרון ולכן לא ניתן לבצע הזמנה. יש לעדכן כרטיס באתר או אצל הנציג"
             : !!customer.paymentToken
               ? "תוקף כרטיס האשראי שלך פג ולכן לא ניתן לבצע הזמנה. יש לעדכן כרטיס באתר או אצל הנציג"
               : "כדי לבצע הזמנות יש צורך באימות פרטי אשראי. נציג יחזור אליך בהקדם"

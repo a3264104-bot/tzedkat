@@ -276,6 +276,18 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
+    // 💳 כרטיס שנדחה בחיוב — אותה חסימה, ובאותו היקף (לקוח שמזמין בעצמו)
+    if (
+      !placedByAgentId &&
+      role === "CUSTOMER" &&
+      !isCashFor(customer, data.pricelistId) &&
+      (customer as any).cardNeedsUpdate
+    ) {
+      return NextResponse.json(
+        { error: "כרטיס האשראי שלך נדחה בחיוב האחרון (ייתכן שבוטל או נחסם). יש להזין כרטיס חדש כדי להזמין.", code: "CARD_NEEDS_UPDATE" },
+        { status: 403 }
+      );
+    }
     if (!customer.phone && !customer.email) {
       return NextResponse.json({ error: "חשבון לא תקין — חסר פרטי קשר" }, { status: 400 });
     }

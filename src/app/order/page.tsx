@@ -381,14 +381,21 @@ export default async function OrderPage({
       //
       // ⚠️ canChargeCard מחזיר true גם כשאין תוקף שמור: כרטיסים
       // ותיקים נשמרו בלי, וחסימה שלהם הייתה מנתקת לקוחות קיימים.
+      // 💳 כרטיס שנדחה בחיוב (cardNeedsUpdate) — כמו כרטיס שפג: לפני
+      // ההזמנה הלקוח מזין כרטיס חדש. בלי זה גילינו רק בגבייה, אחרי החלוקה.
       cardVerified={
         (!!customerRecord.paymentToken &&
+          !customerRecord.cardNeedsUpdate &&
           canChargeCard(customerRecord.cardExpiry)) ||
         // §401: ⭐ קבוע, או 💵 מזומן רק במכירה הזו
         isCashFor(customerRecord, pricelist?.id)
       }
       // §202: הודעת התוקף - מוצגת גם כשעדיין אפשר לחייב
-      cardExpiryWarning={expiryMessage(customerRecord.cardExpiry)}
+      cardExpiryWarning={
+        customerRecord.cardNeedsUpdate
+          ? "כרטיס האשראי שלך נדחה בחיוב האחרון (ייתכן שבוטל או נחסם). יש להזין כרטיס חדש כדי להזמין."
+          : expiryMessage(customerRecord.cardExpiry)
+      }
       // §221: מצב מחירון - צפייה בלבד, בלי אפשרות להזמין
       catalogOnly={catalogOnly}
       catalogNotice={catalogNotice}
