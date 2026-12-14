@@ -28,7 +28,9 @@ export type AuditAction =
   | "CARD_REJECTED"
   | "CARD_WEBHOOK_IGNORED"
   // §inbound: קובץ אקסל שחזר במייל — מה התקבל ומה נעשה איתו
-  | "EXCEL_EMAIL_IN";
+  | "EXCEL_EMAIL_IN"
+  // שינוי סטטוס של בקשה אישית — מי טיפל (מנהל או נציג)
+  | "PERSONAL_REQUEST_STATUS";
 
 type AuditInput = {
   actorId: string;

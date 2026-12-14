@@ -1,3 +1,4 @@
+import { canActAsCustomer } from "@/lib/orderable-customer";
 import { isCashFor, newOrderPaymentMethod } from "@/lib/cash-customer";
 import { isClosedForPoint } from "@/lib/sale-close-lib";
 import { loadAgentPrices, usableSavedPrice, isHiddenProduct } from "@/lib/agent-prices-lib";
@@ -82,7 +83,7 @@ export async function POST(req: Request) {
       const targetCustomer = await prisma.customer.findUnique({
         where: { id: data.onBehalfOfCustomerId },
       });
-      if (!targetCustomer || targetCustomer.role !== "CUSTOMER") {
+      if (!targetCustomer || !canActAsCustomer(targetCustomer.role, role)) {
         return NextResponse.json({ error: "לקוח לא נמצא" }, { status: 404 });
       }
       // אכיפת נקודות הנציג (many-to-many). נציג יכול:

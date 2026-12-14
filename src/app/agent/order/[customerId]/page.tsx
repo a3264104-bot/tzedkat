@@ -1,3 +1,4 @@
+import { canActAsCustomer } from "@/lib/orderable-customer";
 import Link from "next/link";
 // §333: כפתור חזרה — צעד אחד אחורה
 import BackButton from "@/components/BackButton";
@@ -64,7 +65,7 @@ export default async function AgentOrderPage({
     where: { id: customerId },
     include: { defaultPoint: true },
   });
-  if (!targetCustomer || targetCustomer.role !== "CUSTOMER") {
+  if (!targetCustomer || !canActAsCustomer(targetCustomer.role, role)) {
     return (
       <Blocked
         title="הלקוח לא נמצא"

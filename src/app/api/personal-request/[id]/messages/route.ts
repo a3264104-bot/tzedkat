@@ -1,3 +1,4 @@
+import { resolveAgentPointIds } from "@/lib/agent-money-lib";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -18,13 +19,18 @@ async function checkAccess(requestId: string) {
 
   const request = await prisma.personalRequest.findUnique({
     where: { id: requestId },
-    select: { id: true, customerId: true },
+    select: { id: true, customerId: true, customer: { select: { defaultPointId: true } } },
   });
   if (!request) {
     return { ok: false as const, res: NextResponse.json({ error: "בקשה לא נמצאה" }, { status: 404 }) };
   }
-  const isAdmin = role === "ADMIN" || role === "AGENT";
   const isOwner = request.customerId === userId;
+  let isAdmin = role === "ADMIN";
+  // נציג — רק בקשות של לקוחות מהנקודות שלו (קודם: כל בקשה במערכת)
+  if (role === "AGENT") {
+    const pid = request.customer.defaultPointId;
+    isAdmin = !!pid && (await resolveAgentPointIds(userId)).includes(pid);
+  }
   if (!isAdmin && !isOwner) {
     return { ok: false as const, res: NextResponse.json({ error: "אין הרשאה" }, { status: 403 }) };
   }
@@ -51,7 +57,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   // סימון כנקראו — לפי סוג המשתמש
   const updateData: any = {};
-  if (g.isAdmin) updateData.hasUnreadForAdmin = false;
+  // ⚠️ רק קריאה של המנהל: נציג שהציץ ולא ענה לא מוריד למנהל את הסימון
+  if (g.role === "ADMIN") updateData.hasUnreadForAdmin = false;
   if (g.isOwner) updateData.hasUnreadForCustomer = false;
   if (Object.keys(updateData).length > 0) {
     await prisma.personalRequest.update({

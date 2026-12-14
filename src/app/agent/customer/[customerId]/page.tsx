@@ -1,3 +1,4 @@
+import { canActAsCustomer } from "@/lib/orderable-customer";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 // §396: מכירות שבועיות
@@ -29,7 +30,7 @@ export default async function AgentCustomerPage({
       },
     },
   });
-  if (!customer || customer.role !== "CUSTOMER") redirect("/agent");
+  if (!customer || !canActAsCustomer(customer.role, role)) redirect("/agent");
 
   // הרשאות נציג
   let canSetFinalPrice = role === "ADMIN";

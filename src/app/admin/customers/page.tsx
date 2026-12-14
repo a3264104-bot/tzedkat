@@ -1612,7 +1612,7 @@ export default function AdminCustomersPage() {
                 
                 ⚠️ אותו רכיב בדיוק — שני פאנלים היו מתפצלים
                 ביום שמישהו משנה אחד מהם. */}
-            {editing.role === "CUSTOMER" && (
+            {(editing.role === "CUSTOMER" || editing.role === "AGENT") && (
               <div className="border-t pt-3">
                 <DebtPanel
                   isAdmin
@@ -1642,7 +1642,8 @@ export default function AdminCustomersPage() {
                   </div>
                   <p className="text-[11px] text-purple-800 mt-0.5 leading-relaxed">
                     הרשאות, נקודות חלוקה ועמלות מוגדרות במסך הנציגים —
-                    שם הרשימה המלאה.
+                    שם הרשימה המלאה. הזמנה אישית בשבילו — בכפתור
+                    ההזמנה, והכרטיס שלו — למעלה ב&quot;אמצעי תשלום&quot;.
                   </p>
                   <a
                     href={`/admin/agents/${editing.id}/profile`}

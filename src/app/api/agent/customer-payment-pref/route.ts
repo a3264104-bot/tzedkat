@@ -26,6 +26,7 @@
 // בנוסף, נציג מוגבל ללקוחות שלו לפי אותו כלל כמו מסך ההזמנה (§55):
 // לקוח שהוא יצר, או ששייך לאחת מנקודותיו, או שהזמין בהן בעבר.
 
+import { canActAsCustomer } from "@/lib/orderable-customer";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
       createdByAgentId: true,
     },
   });
-  if (!customer || customer.role !== "CUSTOMER") {
+  if (!customer || !canActAsCustomer(customer.role, role)) {
     return NextResponse.json({ error: "לקוח לא נמצא" }, { status: 404 });
   }
 

@@ -25,6 +25,10 @@ type Request = {
   hasUnreadForCustomer: boolean;
   // §73: קרטון או בודדים
   items: { productName: string; quantity: number; isSingle?: boolean }[];
+  pointName: string | null;
+  /** מי שינה את הסטטוס לאחרונה (נציג או מנהל) */
+  statusBy: string | null;
+  statusAt: string | null;
 };
 
 const STATUS_OPTIONS = [
@@ -44,6 +48,7 @@ export default function AdminPersonalRequestsClient() {
   const [filter, setFilter] = useState<string>("ACTIVE"); // ACTIVE | ALL | סטטוס ספציפי
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     load();
@@ -87,17 +92,18 @@ export default function AdminPersonalRequestsClient() {
 
   async function changeStatus(id: string, status: string) {
     setUpdating(id);
+    setError("");
     try {
       const res = await fetch(`/api/admin/personal-requests/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      if (res.ok) {
-        await load();
-      }
-    } catch {
-      // ignore
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || "העדכון נכשל");
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "העדכון נכשל");
     } finally {
       setUpdating(null);
     }
@@ -162,6 +168,8 @@ export default function AdminPersonalRequestsClient() {
           </div>
         </div>
 
+        {error && <div className="card p-3 text-sm font-bold text-red-700 bg-red-50">{error}</div>}
+
         {/* רשימה */}
         {loading ? (
           <div className="text-center text-zinc-500 py-8">טוען...</div>
@@ -218,9 +226,20 @@ export default function AdminPersonalRequestsClient() {
                           {r.phone}
                         </a>
                       </div>
+                      {r.pointName && (
+                        <div>
+                          <span className="text-zinc-500">נקודה:</span> {r.pointName}
+                        </div>
+                      )}
                       {r.notes && (
                         <div>
                           <span className="text-zinc-500">הערות:</span> {r.notes}
+                        </div>
+                      )}
+                      {r.statusBy && (
+                        <div className={r.status === "DONE" ? "text-emerald-700 font-bold" : "text-zinc-600"}>
+                          {r.status === "DONE" ? "✓ טופלה" : `עודכן ל"${status.label}"`} ע״י {r.statusBy}
+                          {r.statusAt ? ` · ${fmtDate(r.statusAt)}` : ""}
                         </div>
                       )}
                     </div>

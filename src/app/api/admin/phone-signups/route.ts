@@ -8,6 +8,7 @@
 // פרטי אשראי (אין דרך להזין כרטיס בטלפון בלי לעבור בסולק). בלי מסך
 // שמנהל את זה, לקוחות פשוט נופלים בין הכיסאות.
 
+import { customersByPhone, phoneMessageScope } from "@/lib/phone-message-scope";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -133,10 +134,10 @@ export async function GET(req: Request) {
   //
   // מתקשר לא מזוהה (בלי customerId) מוצג *רק למנהל* - אין שום דרך
   // לדעת לאיזו נקודה הוא שייך, וניחוש היה שולח אותו לנציג הלא נכון.
-  const messageWhere: any = {};
-  if (acc.pointIds !== null) {
-    messageWhere.customer = { defaultPointId: { in: acc.pointIds } };
-  }
+  //
+  // הלקוח מזוהה גם לפי הטלפון (phone-message-scope): הודעה שנשמרה בלי
+  // לקוח לא הגיעה לאף נציג, גם כשהמתקשר לקוח רשום.
+  const { where: messageWhere, byPhone } = await phoneMessageScope(acc.pointIds);
 
   const messages = await prisma.phoneMessage.findMany({
     where: messageWhere,
@@ -154,9 +155,20 @@ export async function GET(req: Request) {
   const unassignedMessages =
     acc.pointIds === null
       ? await prisma.phoneMessage.count({
-          where: { status: "NEW", customerId: null },
+          where: { status: "NEW", customerId: null, phone: { notIn: [...byPhone.keys()] } },
         })
       : 0;
+
+  // מי טיפל — שם ולא מזהה, כדי שהמנהל יראה איזה נציג סגר
+  const handlerIds = [...new Set(messages.map((m) => m.handledBy).filter((x): x is string => !!x))];
+  const handlers = new Map(
+    (
+      await prisma.customer.findMany({
+        where: { id: { in: handlerIds } },
+        select: { id: true, name: true },
+      })
+    ).map((h) => [h.id, h.name])
+  );
 
   // §57: בקשות "יתומות" - נקודה שאין לה אף נציג משויך.
   // בלי ההתראה הזו הבקשה יושבת ברשימה ואף אחד לא לוקח אחריות עליה.
@@ -197,7 +209,13 @@ export async function GET(req: Request) {
       phone: m.phone,
       customerName: m.customer?.name ?? null,
       customerId: m.customerId,
-      pointName: m.customer?.defaultPoint?.name ?? null,
+      // §165: לקוח שזוהה לפי הטלפון (ההודעה עצמה נשמרה בלי לקוח)
+      existingCustomer:
+        !m.customerId && byPhone.has(m.phone)
+          ? { id: byPhone.get(m.phone)!.id, name: byPhone.get(m.phone)!.name }
+          : null,
+      pointName:
+        m.customer?.defaultPoint?.name ?? (m.customerId ? null : byPhone.get(m.phone)?.pointName) ?? null,
       kind: m.kind,
       status: m.status,
       transcript: m.transcript,
@@ -205,6 +223,7 @@ export async function GET(req: Request) {
       adminNote: m.adminNote,
       createdAt: m.createdAt.toISOString(),
       handledAt: m.handledAt?.toISOString() ?? null,
+      handledByName: m.handledBy ? handlers.get(m.handledBy) ?? null : null,
     })),
     newMessagesCount: messages.filter((m) => m.status === "NEW").length,
     unassignedMessages,
@@ -263,6 +282,8 @@ export async function PATCH(req: Request) {
       where: { id },
       select: {
         id: true,
+        phone: true,
+        customerId: true,
         customer: { select: { defaultPointId: true } },
       },
     });
@@ -273,7 +294,9 @@ export async function PATCH(req: Request) {
     // בלי הבדיקה, נציג היה יכול לסמן כטופלת הודעה של נקודה אחרת
     // והנציג האמיתי לא היה יודע שהיא נעלמה לו.
     if (acc.pointIds !== null) {
-      const pid = msg.customer?.defaultPointId;
+      const pid = msg.customerId
+        ? msg.customer?.defaultPointId
+        : (await customersByPhone([msg.phone])).get(msg.phone)?.defaultPointId;
       if (!pid || !acc.pointIds.includes(pid)) {
         return NextResponse.json(
           { error: "אין הרשאה - ההודעה לא באחת מהנקודות שלך" },

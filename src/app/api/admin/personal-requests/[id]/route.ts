@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/guard";
+import { requireAgent } from "@/lib/agent-guard";
+import { audit } from "@/lib/audit";
 
-// §9: עדכון בקשה אישית על ידי מנהל
+// §9: עדכון בקשה אישית על ידי מנהל, או נציג של הנקודה של הלקוח
 // PATCH /api/admin/personal-requests/[id]
 // Body: { status?, notes? }
 
@@ -19,11 +21,26 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const g = await requireAdmin();
+  const g = await requireAgent();
   if (!g.ok) return g.res;
 
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
+
+  const current = await prisma.personalRequest.findUnique({
+    where: { id },
+    select: {
+      status: true,
+      requestNumber: true,
+      customerName: true,
+      customer: { select: { defaultPointId: true } },
+    },
+  });
+  if (!current) return NextResponse.json({ error: "בקשה לא נמצאה" }, { status: 404 });
+  const pid = current.customer.defaultPointId;
+  if (!g.isAdmin && (!pid || !g.agentPointIds.includes(pid))) {
+    return NextResponse.json({ error: "אין הרשאה - הבקשה לא באחת מהנקודות שלך" }, { status: 403 });
+  }
 
   const data: any = {};
 
@@ -32,6 +49,8 @@ export async function PATCH(
       return NextResponse.json({ error: "סטטוס לא תקין" }, { status: 400 });
     }
     data.status = body.status;
+    // הושלמה = טופלה, ולכן היא כבר לא "חדשה" אצל המנהל
+    if (body.status === "DONE") data.hasUnreadForAdmin = false;
   }
 
   if ("notes" in body) {
@@ -47,6 +66,20 @@ export async function PATCH(
     where: { id },
     data,
   });
+
+  if (data.status && data.status !== current.status) {
+    await audit({
+      actorId: g.userId,
+      actorRole: g.role,
+      actorName: g.agent.name,
+      action: "PERSONAL_REQUEST_STATUS",
+      targetType: "PersonalRequest",
+      targetId: id,
+      targetName: `#${current.requestNumber} ${current.customerName}`,
+      meta: { from: current.status, to: data.status },
+      req,
+    });
+  }
 
   return NextResponse.json({ ok: true, id: updated.id });
 }
