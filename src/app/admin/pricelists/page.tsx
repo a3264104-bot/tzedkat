@@ -627,6 +627,17 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
   const [selPoints, setSelPoints] = useState<Record<string, boolean>>({});
   // ⏰ שעת סגירה לפי נקודה (ריק = כמו המכירה)
   const [pointClose, setPointClose] = useState<Record<string, string>>({});
+  // יום ושעה בשני שדות. נבחר רק אחד — השני מושלם משעת הסגירה של המכירה.
+  function setPointDay(pid: string, day: string) {
+    const hour = (pointClose[pid] || form.closeDate).slice(11, 16) || "12:00";
+    setPointClose((cur) => ({ ...cur, [pid]: day ? `${day}T${hour}` : "" }));
+  }
+  function setPointHour(pid: string, hour: string) {
+    if (!hour) return; // שעה ריקה באמצע הקלדה — לא מוחקים את היום
+    const day =
+      (pointClose[pid] || form.closeDate).slice(0, 10) || toLocalInput(new Date().toISOString()).slice(0, 10);
+    setPointClose((cur) => ({ ...cur, [pid]: `${day}T${hour}` }));
+  }
   const [form, setForm] = useState({
     name: "",
     surcharge: "3",
@@ -917,28 +928,40 @@ function EditModal({ id, onClose, onDone }: { id: string; onClose: () => void; o
           {allPoints.some((pt) => selPoints[pt.id]) && (
             <details className="mt-2 border rounded-xl p-2" open={Object.values(pointClose).some(Boolean)}>
               <summary className="text-sm font-bold cursor-pointer">
-                ⏰ שעת סגירה שונה לנקודה מסוימת
+                ⏰ יום ושעת סגירה שונים לנקודה מסוימת
                 {Object.values(pointClose).filter(Boolean).length > 0 && (
                   <span className="text-brand-rust"> · {Object.values(pointClose).filter(Boolean).length} נקודות</span>
                 )}
               </summary>
               <p className="text-[11px] text-zinc-600 mt-1 mb-2 leading-relaxed">
                 ריק = נסגרת עם המכירה ({form.closeDate ? <HebrewDate date={form.closeDate} /> : "בלי שעת סגירה"}).
-                אפשר לתת לנקודה שעה מאוחרת יותר (ממשיכה להזמין אחרי שהשאר נסגרו) או מוקדמת יותר.
+                אפשר לבחור לנקודה יום ושעה משלה: מאוחר יותר (ממשיכה להזמין אחרי שהשאר נסגרו) או מוקדם יותר.
                 חל על לקוחות; נציג ומנהל מזינים הזמנות גם אחרי הסגירה.
               </p>
               <div className="space-y-1.5 max-h-56 overflow-y-auto">
                 {allPoints
                   .filter((pt) => selPoints[pt.id])
                   .map((pt) => (
-                    <div key={pt.id} className="flex items-center gap-2 text-sm">
-                      <span className="flex-1 min-w-0 truncate">{pt.name}</span>
-                      <input
-                        type="datetime-local"
-                        value={pointClose[pt.id] ?? ""}
-                        onChange={(e) => setPointClose({ ...pointClose, [pt.id]: e.target.value })}
-                        className="input py-1 text-xs w-48"
-                      />
+                    <div key={pt.id} className="flex flex-wrap items-center gap-2 text-sm border-b border-zinc-100 pb-1.5">
+                      <span className="flex-1 min-w-[140px]">{pt.name}</span>
+                      <label className="text-[11px] text-zinc-600">
+                        יום{" "}
+                        <input
+                          type="date"
+                          value={(pointClose[pt.id] ?? "").slice(0, 10)}
+                          onChange={(e) => setPointDay(pt.id, e.target.value)}
+                          className="rounded-lg border border-zinc-300 px-2 py-1 text-sm"
+                        />
+                      </label>
+                      <label className="text-[11px] text-zinc-600">
+                        שעה{" "}
+                        <input
+                          type="time"
+                          value={(pointClose[pt.id] ?? "").slice(11, 16)}
+                          onChange={(e) => setPointHour(pt.id, e.target.value)}
+                          className="rounded-lg border border-zinc-300 px-2 py-1 text-sm"
+                        />
+                      </label>
                       {pointClose[pt.id] && (
                         <button
                           type="button"
