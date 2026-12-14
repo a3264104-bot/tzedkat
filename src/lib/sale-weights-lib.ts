@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════
 // ⚖️ סיכום משקלים של מכירה — כל ההזמנות וכל המשקלים שהוזנו
 // ═══════════════════════════════════════════════════════════════
-// משותף למסך (/admin/sale-weights) ולאקסל (גיליון לכל נקודה).
+// משותף למסך המנהל (/admin/sale-weights), להיסטוריה של הנציג
+// (/agent/weights) ולאקסל (גיליון לכל נקודה).
 // מבנה: נקודה → לקוח (הזמנה) → פריט, עם הכמות שהוזמנה, משקל לכל
 // קרטון (weightParts), סה"כ משקל ומחיר.
 //
@@ -46,7 +47,8 @@ export type WeightPoint = {
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export async function loadSaleWeights(pricelistId: string) {
+/** pointIds: רק הנקודות האלה (הנציג רואה רק את שלו). בלי — כל המכירה. */
+export async function loadSaleWeights(pricelistId: string, pointIds?: string[]) {
   const pricelist = await prisma.pricelist.findUnique({
     where: { id: pricelistId },
     select: { id: true, name: true, status: true, deliveryDateText: true },
@@ -54,7 +56,11 @@ export async function loadSaleWeights(pricelistId: string) {
   if (!pricelist) return null;
 
   const orders = await prisma.order.findMany({
-    where: { pricelistId, status: { not: "CANCELLED" } },
+    where: {
+      pricelistId,
+      status: { not: "CANCELLED" },
+      ...(pointIds ? { pointId: { in: pointIds } } : {}),
+    },
     orderBy: [{ customerName: "asc" }],
     select: {
       orderNumber: true,
