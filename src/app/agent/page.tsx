@@ -5,6 +5,7 @@
 // (deprecated), ולכן נציג המשויך לכמה נקודות ראה "0 הזמנות בנקודה
 // שלי" גם כשהיו לו הזמנות בנקודה השנייה.
 
+import { phoneMessageScope } from "@/lib/phone-message-scope";
 import Link from "next/link";
 // §200: תאריכים בשעון ישראל — השרת רץ ב-UTC
 import { fmtDate } from "@/lib/date-lib";
@@ -197,6 +198,19 @@ export default async function AgentIndexPage() {
       })
     : 0;
 
+  // 📞 הודעות מהטלפון ו-💬 בקשות אישיות שמחכות — רק של הנקודות שלי
+  const scopeIds = role === "ADMIN" || isPhoneDesk ? null : myPointIds;
+  const msgScope = await phoneMessageScope(scopeIds);
+  const [pendingMessages, pendingPersonal] = await Promise.all([
+    prisma.phoneMessage.count({ where: { AND: [msgScope.where, { status: "NEW" }] } }),
+    prisma.personalRequest.count({
+      where: {
+        status: { notIn: ["DONE", "CANCELLED"] },
+        ...(role === "ADMIN" ? {} : { customer: { defaultPointId: { in: myPointIds } } }),
+      },
+    }),
+  ]);
+
   // סיכומי מכירות שלא נסגרו.
   // 🐛 תוקן כפילות: הסינון היה על *כל* הסיכומים הלא-מאושרים, כולל של
   // המכירה הפעילה - שממילא מופיעה ברשימה למטה. התוצאה הייתה שאותה
@@ -382,6 +396,27 @@ export default async function AgentIndexPage() {
           <span className="text-zinc-400">←</span>
         </a>
 
+        {/* 💬 בקשות אישיות של לקוחות מהנקודות שלי */}
+        <Link
+          href="/agent/personal-requests"
+          className={`flex items-center justify-between gap-2 rounded-xl border-2 px-4 py-3 hover:border-brand-rust transition-colors ${
+            pendingPersonal > 0 ? "bg-amber-50 border-amber-300" : "bg-white border-zinc-200"
+          }`}
+        >
+          <div className="text-right">
+            <div className="font-bold text-brand-slatedark">
+              💬 בקשות אישיות
+              {pendingPersonal > 0 && (
+                <span className="mr-2 text-xs bg-brand-rust text-white px-2 py-0.5 rounded-full">
+                  {pendingPersonal} מחכות
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] text-zinc-500">מוצרים ובקשות מיוחדות של הלקוחות שלך</div>
+          </div>
+          <span className="text-zinc-400">←</span>
+        </Link>
+
         {/* ⚖️ משקלים של מכירות קודמות — בחירה לפי חודש */}
         <Link
           href="/agent/weights"
@@ -433,12 +468,14 @@ export default async function AgentIndexPage() {
               </div>
               <div className="min-w-0">
                 <div className="font-bold text-brand-slatedark">
-                  בקשות הרשמה
+                  בקשות והודעות מהטלפון
                 </div>
                 <div className="text-xs text-zinc-500">
-                  {pendingSignups > 0
-                    ? `${pendingSignups} ממתינות לכרטיס`
-                    : "מהטלפון"}
+                  {pendingSignups > 0 && <div>{pendingSignups} ממתינות לכרטיס</div>}
+                  {pendingMessages > 0 && (
+                    <div className="font-bold text-brand-rust">{pendingMessages} הודעות חדשות</div>
+                  )}
+                  {pendingSignups === 0 && pendingMessages === 0 && "אין חדשות"}
                 </div>
               </div>
             </div>

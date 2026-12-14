@@ -43,6 +43,9 @@ type PhoneMessage = {
   transcript: string | null;
   adminNote: string | null;
   createdAt: string;
+  handledAt: string | null;
+  /** מי סימן כטופל — נציג או מנהל */
+  handledByName: string | null;
 };
 
 type Row = {
@@ -722,6 +725,13 @@ export default function PhoneSignupsPage() {
                         <span className="text-xs text-zinc-500">ביקש שיחזרו אליו</span>
                       )}
                     </div>
+                    {m.pointName && <p className="text-xs text-zinc-500 mt-0.5">📍 {m.pointName}</p>}
+                    {m.status !== "NEW" && (m.handledByName || m.handledAt) && (
+                      <p className="text-xs text-emerald-700 font-bold mt-0.5">
+                        ✓ טופל{m.handledByName ? ` ע״י ${m.handledByName}` : ""}
+                        {m.handledAt ? ` · ${fmtDate(m.handledAt)}` : ""}
+                      </p>
+                    )}
                     {m.transcript && (
                       <p className="text-sm text-zinc-700 mt-1">{m.transcript}</p>
                     )}
@@ -747,9 +757,11 @@ export default function PhoneSignupsPage() {
                         כפתור הקמה שייכשל. */}
                     {m.status === "NEW" && m.existingCustomer && (
                       <a
-                        href={`/admin/customers?openCustomer=${encodeURIComponent(
-                          m.existingCustomer.id
-                        )}`}
+                        href={
+                          isAgent
+                            ? `/agent/customer/${m.existingCustomer.id}`
+                            : `/admin/customers?openCustomer=${encodeURIComponent(m.existingCustomer.id)}`
+                        }
                         className="btn-ghost btn-sm text-emerald-700 whitespace-nowrap"
                         title="הלקוח כבר קיים במערכת"
                       >

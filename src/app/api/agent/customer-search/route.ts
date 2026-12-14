@@ -18,6 +18,7 @@
 //
 // פרמטר `phone` נתמך לתאימות אחורה עם קוד קיים.
 
+import { canActAsCustomer } from "@/lib/orderable-customer";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
@@ -148,7 +149,8 @@ export async function GET(req: Request) {
 
   // ─── משתמש מערכת (נציג/מנהל) ───
   // נשמר מהגרסה הקודמת: אי אפשר ליצור לקוח עם טלפון של איש צוות.
-  const systemUser = rows.find((c) => c.role !== "CUSTOMER");
+  // מנהל מוצא גם נציגים — הוא יכול להזמין בשבילם
+  const systemUser = rows.find((c) => !canActAsCustomer(c.role, role));
   if (systemUser && rows.length === 1) {
     return NextResponse.json({
       found: false,
@@ -195,7 +197,7 @@ export async function GET(req: Request) {
   }
 
   const results: SearchHit[] = rows
-    .filter((c) => c.role === "CUSTOMER")
+    .filter((c) => canActAsCustomer(c.role, role))
     .map((c) => {
       let allowed = true;
       let blockedReason: string | null = null;
