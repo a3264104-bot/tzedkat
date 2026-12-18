@@ -13,6 +13,8 @@
 // ⚠️ לא מציגים כלום כשאין מה לדווח (טרם חויב) — אחרת כל שורה
 // מקבלת תג, והאדום מאבד את הבולטות שלו.
 
+import { explainChargeError, chargeErrorText } from "@/lib/charge-error-lib";
+
 export const CHARGE_FAILED_STATUSES = ["FAILED", "CARD_UPDATE_NEEDED"];
 
 export function isChargeFailed(status: string | null | undefined): boolean {
@@ -64,16 +66,18 @@ export function ChargeStatusBadge({
       return (
         <span
           className={`${base} text-white bg-red-600 border-red-700`}
-          title={lastChargeError ? `סיבה: ${lastChargeError}` : "החיוב נכשל"}
+          title={chargeErrorText(lastChargeError) || "החיוב נכשל"}
         >
-          ✗ אשראי לא עבר
+          {explainChargeError(lastChargeError)?.kind === "LIMIT"
+            ? "✗ לא עבר — מסגרת"
+            : "✗ אשראי לא עבר"}
         </span>
       );
     case "CARD_UPDATE_NEEDED":
       return (
         <span
           className={`${base} text-white bg-orange-600 border-orange-700`}
-          title={lastChargeError ? `סיבה: ${lastChargeError}` : "הכרטיס נדחה — נדרש כרטיס חדש"}
+          title={chargeErrorText(lastChargeError) || "הכרטיס נדחה — נדרש כרטיס חדש"}
         >
           ✗ כרטיס נדחה
         </span>

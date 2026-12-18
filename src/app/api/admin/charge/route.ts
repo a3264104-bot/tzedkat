@@ -4,6 +4,8 @@ import { validateInstallments } from "@/lib/installments-lib";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { chargeToken } from "@/lib/nedarim-lib";
+import { explainChargeError, chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
+import { canChargeCard } from "@/lib/card-expiry-lib";
 import { sendChargeSucceededEmail, sendCardUpdateNeededEmail } from "@/lib/nedarim-emails";
 
 // ═══════════════════════════════════════════════════════════════════
@@ -224,17 +226,17 @@ export async function POST(req: Request) {
       );
     }
     if (preOrder.paymentStatus === "PAID") {
-      return NextResponse.json({ error: "already paid", paymentStatus: "PAID" }, { status: 409 });
+      return NextResponse.json({ error: "ההזמנה כבר שולמה", paymentStatus: "PAID" }, { status: 409 });
     }
     if (preOrder.paymentStatus === "CHARGING") {
       return NextResponse.json(
-        { error: "charge already in progress", paymentStatus: "CHARGING" },
+        { error: "חיוב של ההזמנה כבר בתהליך", paymentStatus: "CHARGING" },
         { status: 409 }
       );
     }
     if (preOrder.finalTotal === null || preOrder.finalTotal === undefined) {
       return NextResponse.json(
-        { error: "final total not set - cannot charge without weighing" },
+        { error: "אין עדיין מחיר סופי — צריך לשקול קודם" },
         { status: 400 }
       );
     }
@@ -255,7 +257,7 @@ export async function POST(req: Request) {
       );
     }
     if (!preOrder.customer.paymentToken) {
-      return NextResponse.json({ error: "customer has no saved card" }, { status: 400 });
+      return NextResponse.json({ error: "אין ללקוח כרטיס שמור" }, { status: 400 });
     }
     // Tokef חובה לפי תיעוד DebitCard הרשמי של נדרים.
     // בלי תוקף - החיוב ייכשל בוודאות. עדיף לחסום כאן עם הודעה ברורה.
@@ -268,8 +270,18 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (preOrder.customer.cardNeedsUpdate) {
-      return NextResponse.json({ error: "customer needs to update card first" }, { status: 400 });
+    // 💳 כרטיס שנדחה בעבר. המנהל יכול לנסות אותו שוב (retryCard) — אולי
+    // המסגרת התפנתה או שהבנק שחרר. כרטיס שפג תוקפו — אין טעם לנסות.
+    const retryCard =
+      body.retryCard === true && isAdmin && canChargeCard(preOrder.customer.cardExpiry);
+    if (preOrder.customer.cardNeedsUpdate && !retryCard) {
+      return NextResponse.json(
+        {
+          error: blockedCardReason(preOrder.customer.cardExpiry, preOrder.lastChargeError),
+          code: "CARD_NEEDS_UPDATE",
+        },
+        { status: 400 }
+      );
     }
 
     // 4. חישוב סכום החיוב
@@ -485,6 +497,15 @@ export async function POST(req: Request) {
                 }),
               ]
             : []),
+          // 💳 הכרטיס עבר — הוא תקין, והלקוח שוב יכול להזמין
+          ...(preOrder.customer.cardNeedsUpdate
+            ? [
+                prisma.customer.update({
+                  where: { id: preOrder.customer.id },
+                  data: { cardNeedsUpdate: false },
+                }),
+              ]
+            : []),
         ]);
       } catch (dbError) {
         // ⚠️ מצב קריטי: נדרים חייבו בהצלחה, אבל ה-DB שלנו לא הצליח להתעדכן
@@ -622,7 +643,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         ok: false,
         paymentStatus: "CARD_UPDATE_NEEDED",
-        error: result.error,
+        error: chargeErrorText(result.error, preOrder.customer.cardExpiry),
         cardProblem: true,
       });
     }
@@ -636,6 +657,16 @@ export async function POST(req: Request) {
           lastChargeError: result.error,
         },
       });
+      // 💳 "מסגרת מלאה" = הכרטיס חי. אם היה מסומן כפסול — משחררים.
+      if (
+        preOrder.customer.cardNeedsUpdate &&
+        explainChargeError(result.error, preOrder.customer.cardExpiry)?.kind === "LIMIT"
+      ) {
+        await prisma.customer.update({
+          where: { id: preOrder.customer.id },
+          data: { cardNeedsUpdate: false },
+        });
+      }
     } catch (dbError) {
       console.error("[charge-route] DB write failed for regular failure:", dbError);
     }
@@ -643,7 +674,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       ok: false,
       paymentStatus: "FAILED",
-      error: result.error,
+      error: chargeErrorText(result.error, preOrder.customer.cardExpiry),
       cardProblem: false,
     });
   } catch (e) {

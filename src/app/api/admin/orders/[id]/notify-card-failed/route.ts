@@ -12,6 +12,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/guard";
+import { explainChargeError } from "@/lib/charge-error-lib";
 import { sendCardUpdateNeededEmail } from "@/lib/nedarim-emails";
 
 export async function POST(
@@ -29,7 +30,7 @@ export async function POST(
       paymentStatus: true,
       finalTotal: true,
       lastChargeError: true,
-      customer: { select: { name: true, email: true } },
+      customer: { select: { name: true, email: true, cardExpiry: true } },
     },
   });
   if (!order) {
@@ -56,6 +57,9 @@ export async function POST(
     orderNumber: order.orderNumber,
     finalTotal: Number(order.finalTotal ?? 0),
     reason: order.lastChargeError ?? undefined,
+    // 💳 מסגרת מלאה — לא מבקשים מהלקוח כרטיס חדש
+    limit:
+      explainChargeError(order.lastChargeError, order.customer.cardExpiry)?.kind === "LIMIT",
   });
 
   if (!r.ok) {

@@ -23,6 +23,10 @@ import {
   fmt,
 } from "@/lib/pricing";
 import { payStatusLabel } from "@/lib/pay-status-lib";
+import BackButton from "@/components/BackButton";
+import { LockOrderPanel } from "@/components/LockOrderPanel";
+import { chargeErrorText } from "@/lib/charge-error-lib";
+import { canChargeCard } from "@/lib/card-expiry-lib";
 import { OrderStatusPanel } from "@/components/OrderStatusPanel";
 import { AddOrderItem } from "@/components/AddOrderItem";
 
@@ -152,7 +156,7 @@ export default function OrderDetail() {
   // זה שמחייב ברוב המקרים, נשאר עם תשלום אחד בלבד.
   //
   // ⚠️ הפרמטר נשלח לאותו endpoint שכבר מאמת 1-12.
-  async function chargeNow(installments = 1) {
+  async function chargeNow(installments = 1, retryCard = false) {
     const amount = Number(order.finalTotal || 0);
     const confirmMsg =
       `לחייב את הזמנה #${order.orderNumber}?\n\n` +
@@ -169,7 +173,7 @@ export default function OrderDetail() {
       const res = await fetch("/api/admin/charge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: order.id, installments }),
+        body: JSON.stringify({ orderId: order.id, installments, ...(retryCard ? { retryCard } : {}) }),
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -321,7 +325,13 @@ export default function OrderDetail() {
   return (
     <div className="space-y-5 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-        <h1 className="text-2xl font-extrabold text-brand-slatedark">הזמנה #{order.orderNumber}</h1>
+        <div className="flex items-center gap-3">
+          <BackButton
+            fallback="/admin/orders"
+            className="min-h-[40px] px-3 rounded-lg border border-zinc-300 bg-white text-sm font-bold text-brand-slatedark hover:bg-zinc-50"
+          />
+          <h1 className="text-2xl font-extrabold text-brand-slatedark">הזמנה #{order.orderNumber}</h1>
+        </div>
         <div className="flex flex-wrap gap-1.5">
           <button onClick={() => window.print()} className="btn-ghost btn-sm">
             הדפס
@@ -426,6 +436,19 @@ export default function OrderDetail() {
       />
 
 
+      {/* 🔒 הנציג שכח לנעול? המנהל נועל מכאן, ואז ההזמנה נכנסת לחיוב */}
+      <div className="no-print">
+        <LockOrderPanel
+          orderId={order.id}
+          closedAt={order.agentClosedAt ?? null}
+          weightsLockedAt={order.weightsLockedAt ?? null}
+          finalTotal={order.finalTotal != null ? Number(order.finalTotal) : null}
+          paymentStatus={order.paymentStatus}
+          cancelled={order.status === "CANCELLED"}
+          onDone={load}
+        />
+      </div>
+
       {/* payment status panel */}
       <div className="card p-5 no-print">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -456,6 +479,19 @@ export default function OrderDetail() {
           </div>
           {!isPaid && (
             <div className="flex gap-2 flex-wrap">
+              {/* 💳 כרטיס שנדחה בעבר ולא פג תוקפו — אפשר לנסות שוב */}
+              {hasFinalTotal &&
+                order.customer?.hasToken &&
+                order.customer?.cardNeedsUpdate &&
+                canChargeCard(order.customer?.cardExpiry) && (
+                  <button
+                    onClick={() => chargeNow(chargeInstallments, true)}
+                    disabled={saving || charging}
+                    className="btn-primary btn-sm"
+                  >
+                    {charging ? "מחייב..." : "🔁 נסה שוב עם אותו כרטיס"}
+                  </button>
+                )}
               {/* חיוב אוטומטי - אם יש כרטיס שמור */}
               {hasFinalTotal && order.customer?.hasToken && !order.customer?.cardNeedsUpdate && (
                 <div className="flex items-center gap-1.5">
@@ -563,8 +599,12 @@ export default function OrderDetail() {
             </div>
             {order.lastChargeError && (
               <div className="mt-2 bg-red-50 border border-red-200 rounded p-2 text-xs text-red-800">
-                <div className="font-medium">שגיאה אחרונה:</div>
-                <div className="font-mono">{order.lastChargeError}</div>
+                <div className="font-bold">
+                  {chargeErrorText(order.lastChargeError, order.customer?.cardExpiry)}
+                </div>
+                <div className="mt-0.5 text-[11px] text-red-700/70">
+                  תשובת חברת האשראי: {order.lastChargeError}
+                </div>
               </div>
             )}
           </div>

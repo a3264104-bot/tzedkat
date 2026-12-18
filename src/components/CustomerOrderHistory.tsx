@@ -5,10 +5,12 @@
 // ⚠️ מקופל כברירת מחדל ונטען רק בפתיחה: רוב הפתיחות של הכרטיס הן
 // לעריכה או להזמנה, ואין טעם למשוך 200 הזמנות בכל פעם.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { fmt } from "@/lib/pricing";
 import { payStatusLabel, payStatusColor } from "@/lib/pay-status-lib";
+import { PaymentHowEditor } from "@/components/PaymentHowEditor";
+import type { PaymentHow } from "@/lib/payment-how-lib";
 
 type Row = {
   id: string;
@@ -24,6 +26,19 @@ type Row = {
   pointName: string | null;
   saleName: string | null;
   itemCount: number;
+  /** איך שולם — לפי מה שרשום במערכת */
+  recorded: string[];
+  /** מה שהמנהל סימן */
+  mark: PaymentHow | null;
+};
+
+type DebtRow = {
+  id: string;
+  what: string;
+  amount: number;
+  balanceAfter: number;
+  note: string | null;
+  createdAt: string;
 };
 
 type Data = {
@@ -32,7 +47,9 @@ type Data = {
   activeCount: number;
   paidSum: number;
   debtBalance: number;
+  debtNote: string | null;
   creditBalance: number;
+  debts: DebtRow[];
   orders: Row[];
 };
 
@@ -55,19 +72,38 @@ function stateOf(o: Row): { label: string; cls: string } {
 export function CustomerOrderHistory({
   customerId,
   orderCount,
+  debtBalance = 0,
 }: {
   customerId: string;
   orderCount?: number;
+  /** חוב פתוח — מוצג גם כשההיסטוריה סגורה */
+  debtBalance?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function toggle() {
+  // חזרו מהזמנה? ההיסטוריה נפתחת שוב, כמו שהייתה (history=1 בכתובת)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("history") === "1") {
+      setOpen(true);
+      load();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function toggle() {
     const next = !open;
     setOpen(next);
-    if (!next || data) return;
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("history", "1");
+    else url.searchParams.delete("history");
+    window.history.replaceState(null, "", url.toString());
+    if (next && !data) load();
+  }
+
+  async function load() {
     setLoading(true);
     setError("");
     try {
@@ -91,9 +127,12 @@ export function CustomerOrderHistory({
         className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-bold text-brand-slatedark hover:bg-zinc-50 transition-colors"
       >
         <span>
-          🧾 היסטוריית הזמנות
+          🧾 היסטוריית הזמנות וחובות
           {orderCount != null && (
             <span className="font-normal text-zinc-500"> · {orderCount}</span>
+          )}
+          {debtBalance > 0 && (
+            <span className="text-red-700"> · חוב {fmt(debtBalance)}</span>
           )}
         </span>
         <svg
@@ -134,10 +173,43 @@ export function CustomerOrderHistory({
                 )}
               </div>
 
+              {/* 💸 חובות: פתוח עכשיו, וכל מה שנרשם ושולם */}
+              {(data.debts.length > 0 || data.debtBalance > 0) && (
+                <div className="px-3 py-2.5 border-t border-zinc-100 text-xs">
+                  <div className="font-bold text-sm mb-1">
+                    {data.debtBalance > 0 ? (
+                      <span className="text-red-700">
+                        💸 חייב עכשיו {fmt(data.debtBalance)}
+                        {data.debtNote && ` — ${data.debtNote}`}
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700">💸 חובות: הכל סגור, אין חוב פתוח</span>
+                    )}
+                  </div>
+                  <ul className="max-h-48 overflow-y-auto divide-y divide-zinc-100">
+                    {data.debts.map((d) => (
+                      <li key={d.id} className="py-1.5 flex items-start justify-between gap-3">
+                        <span className="min-w-0">
+                          <b className={d.amount > 0 ? "text-red-700" : "text-emerald-700"}>{d.what}</b>
+                          <span className="text-zinc-500">
+                            {" · "}
+                            {new Date(d.createdAt).toLocaleDateString("he-IL", {
+                              timeZone: "Asia/Jerusalem",
+                            })}
+                          </span>
+                          {d.note && <span className="block text-zinc-600">{d.note}</span>}
+                        </span>
+                        <b className="shrink-0 tabular-nums">{fmt(Math.abs(d.amount))}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {data.orders.length === 0 ? (
                 <p className="px-3 py-3 text-sm text-zinc-500">ללקוח עדיין אין הזמנות.</p>
               ) : (
-                <ul className="divide-y divide-zinc-100 max-h-80 overflow-y-auto overscroll-contain">
+                <ul className="divide-y divide-zinc-100 border-t border-zinc-100 max-h-[28rem] overflow-y-auto">
                   {data.orders.map((o) => {
                     const st = stateOf(o);
                     const amount = o.finalTotal ?? o.estimatedTotal;
@@ -170,6 +242,21 @@ export function CustomerOrderHistory({
                             <span className={`badge ${st.cls} whitespace-nowrap`}>{st.label}</span>
                           </span>
                         </Link>
+                        {o.status !== "CANCELLED" && (o.recorded.length > 0 || o.mark) && (
+                          <PaymentHowEditor
+                            orderId={o.id}
+                            recorded={o.recorded}
+                            mark={o.mark}
+                            onSaved={(m) =>
+                              setData((d) =>
+                                d && {
+                                  ...d,
+                                  orders: d.orders.map((x) => (x.id === o.id ? { ...x, mark: m } : x)),
+                                }
+                              )
+                            }
+                          />
+                        )}
                       </li>
                     );
                   })}

@@ -21,6 +21,8 @@
 // חייב להשאיר את ההזמנה במצב CHARGING (לא FAILED!) עד שאדם יבדוק ידנית
 // אצל נדרים. אחרת ניסיון חוזר יגרום לחיוב כפול.
 
+import { explainChargeError } from "@/lib/charge-error-lib";
+
 const DEFAULT_ENDPOINT = "https://matara.pro/nedarimplus/V6/Files/WebServices/DebitCard.aspx";
 const CHARGE_URL = process.env.NEDARIM_CHARGE_ENDPOINT || DEFAULT_ENDPOINT;
 const MOSAD_ID = process.env.NEDARIM_MOSAD_ID || "";
@@ -275,30 +277,9 @@ export async function chargeToken(params: ChargeParams): Promise<ChargeResult> {
       `charge rejected (no TransactionId in response): ${rawText.substring(0, 200)}`
   );
 
-  // ─── זיהוי בעיית כרטיס לפי מילות מפתח ────────────────
-  const lowerText = rawText.toLowerCase();
-  const lowerError = errorMessage.toLowerCase();
-  const combined = `${lowerText} ${lowerError}`;
-  const cardProblemKeywords = [
-    "expired",
-    "declined",
-    "invalid card",
-    "card blocked",
-    "בוטל",
-    "פסול",
-    "פג תוקף",
-    "פג-תוקף",
-    "לא תקין",
-    "נחסם",
-    "כרטיס לא",
-    // 💳 כרטיס שבוטל / נגנב / נחסם — כל דחייה של הכרטיס עצמו
-    "חסום",
-    "מבוטל",
-    "גנוב",
-    "סירוב",
-    "stolen",
-  ];
-  const cardProblem = cardProblemKeywords.some((k) => combined.includes(k));
+  // ─── האם הכרטיס עצמו פסול, או סירוב זמני (מסגרת מלאה)? ───
+  // ⚠️ רק cardProblem=true חוסם את הכרטיס ומבקש מהלקוח כרטיס חדש.
+  const cardProblem = !!explainChargeError(errorMessage, tokef)?.needsNewCard;
 
   return {
     ok: false,

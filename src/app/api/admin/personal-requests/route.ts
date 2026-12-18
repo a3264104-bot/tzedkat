@@ -19,7 +19,7 @@ export async function GET() {
       // §73: isSingle - המנהל חייב לדעת אם ביקשו קרטון או בודדים,
       // זה משנה לגמרי מה הוא מזמין מהספק.
       items: { select: { productName: true, quantity: true, isSingle: true } },
-      customer: { select: { defaultPoint: { select: { name: true } } } },
+      customer: { select: { name: true, defaultPoint: { select: { name: true } } } },
     },
   });
 
@@ -35,7 +35,10 @@ export async function GET() {
     requests.map((r) => ({
       id: r.id,
       requestNumber: r.requestNumber,
-      customerName: r.customerName,
+      customerId: r.customerId,
+      // השם הרשום במערכת; מה שהלקוח הקליד בבקשה — רק אם שונה
+      customerName: r.customer.name || r.customerName,
+      typedName: r.customer.name && r.customer.name !== r.customerName ? r.customerName : null,
       phone: r.phone,
       notes: r.notes,
       status: r.status,

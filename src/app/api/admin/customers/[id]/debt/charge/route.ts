@@ -19,6 +19,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAgent } from "@/lib/agent-guard";
 import { chargeToken } from "@/lib/nedarim-lib";
+import { chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
 import { ownersForBalance, reduceOwners, scaleTo } from "@/lib/debt-owners-lib";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -93,7 +94,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "אין ללקוח כרטיס שמור תקין" }, { status: 400 });
   }
   if (c.cardNeedsUpdate) {
-    return NextResponse.json({ error: "הלקוח צריך לעדכן כרטיס קודם" }, { status: 400 });
+    return NextResponse.json({ error: blockedCardReason(c.cardExpiry) }, { status: 400 });
   }
 
   // מה נגבה מכל בעלים: כל החוב → הכל; חלק → יחסי
@@ -197,5 +198,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       ...(result.cardProblem ? { cardNeedsUpdate: true } : {}),
     },
   });
-  return NextResponse.json({ ok: false, error: result.error, cardProblem: result.cardProblem });
+  return NextResponse.json({
+    ok: false,
+    error: chargeErrorText(result.error, c.cardExpiry),
+    cardProblem: result.cardProblem,
+  });
 }

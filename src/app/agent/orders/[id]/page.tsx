@@ -14,9 +14,11 @@ import { auth } from "@/lib/auth";
 import { fmt } from "@/lib/pricing";
 import { formatItemQty, orderItemBadge, orderStageLabel } from "@/lib/order-display";
 import { payStatusLabel } from "@/lib/pay-status-lib";
+import { chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
 import AgentChargeButton from "./AgentChargeButton";
 import { AgentAddItemPanel } from "./AgentAddItemPanel";
 import { AgentCashPanel } from "./AgentCashPanel";
+import { LockOrderPanel } from "@/components/LockOrderPanel";
 // §123: זיכוי ללקוח
 import { CreditPanel } from "@/components/CreditPanel";
 // §298: הגדרת תשלומים — פאנל עצמאי, כמו משלוח וזיכוי
@@ -63,7 +65,7 @@ export default async function AgentOrderDetailPage({
       // לא ידע אילו מהם מועדפים.
       items: {
         include: {
-          product: { select: { isFavorite: true } },
+          product: { select: { isFavorite: true, saleType: true } },
         },
       },
       customer: {
@@ -410,6 +412,19 @@ export default async function AgentOrderDetailPage({
             ⚖️ תיקון משקל בטבלה
           </a>
         )}
+        {/* 🔒 נעילה מיד — בלי לעבור לטבלה (שנעולה אחרי סגירת המכירה) */}
+        <LockOrderPanel
+          orderId={order.id}
+          closedAt={order.agentClosedAt?.toISOString() ?? null}
+          weightsLockedAt={order.weightsLockedAt?.toISOString() ?? null}
+          finalTotal={finalTotal}
+          paymentStatus={order.paymentStatus}
+          cancelled={order.status === "CANCELLED"}
+          unitsOnly={
+            order.items.some((i) => !i.isCancelled) &&
+            order.items.every((i) => i.isCancelled || i.product?.saleType === "UNIT")
+          }
+        />
         {/* לקוח + סטטוס */}
         <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-4">
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -798,8 +813,9 @@ export default async function AgentOrderDetailPage({
 
           {order.lastChargeError && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-2.5 text-xs text-red-800 mb-2">
-              <div className="font-medium mb-0.5">שגיאת חיוב אחרונה:</div>
-              <div className="font-mono">{order.lastChargeError}</div>
+              <div className="font-bold">
+                {chargeErrorText(order.lastChargeError, order.customer.cardExpiry)}
+              </div>
             </div>
           )}
 
@@ -965,7 +981,7 @@ export default async function AgentOrderDetailPage({
                 !hasToken
                   ? "אין כרטיס שמור ללקוח"
                   : order.customer.cardNeedsUpdate
-                    ? "הכרטיס דורש עדכון - לא ניתן לחייב"
+                    ? blockedCardReason(order.customer.cardExpiry, order.lastChargeError)
                     : finalTotal === null
                       ? "יש לקבוע מחיר סופי לפני חיוב"
                       : order.paymentStatus === "PAID"
