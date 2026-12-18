@@ -24,6 +24,7 @@ import {
 } from "@/lib/pricing";
 import { payStatusLabel } from "@/lib/pay-status-lib";
 import BackButton from "@/components/BackButton";
+import { LockOrderPanel } from "@/components/LockOrderPanel";
 import { chargeErrorText } from "@/lib/charge-error-lib";
 import { canChargeCard } from "@/lib/card-expiry-lib";
 import { OrderStatusPanel } from "@/components/OrderStatusPanel";
@@ -434,6 +435,19 @@ export default function OrderDetail() {
         onCancel={load}
       />
 
+
+      {/* 🔒 הנציג שכח לנעול? המנהל נועל מכאן, ואז ההזמנה נכנסת לחיוב */}
+      <div className="no-print">
+        <LockOrderPanel
+          orderId={order.id}
+          closedAt={order.agentClosedAt ?? null}
+          weightsLockedAt={order.weightsLockedAt ?? null}
+          finalTotal={order.finalTotal != null ? Number(order.finalTotal) : null}
+          paymentStatus={order.paymentStatus}
+          cancelled={order.status === "CANCELLED"}
+          onDone={load}
+        />
+      </div>
 
       {/* payment status panel */}
       <div className="card p-5 no-print">

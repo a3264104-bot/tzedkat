@@ -18,6 +18,7 @@ import { chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
 import AgentChargeButton from "./AgentChargeButton";
 import { AgentAddItemPanel } from "./AgentAddItemPanel";
 import { AgentCashPanel } from "./AgentCashPanel";
+import { LockOrderPanel } from "@/components/LockOrderPanel";
 // §123: זיכוי ללקוח
 import { CreditPanel } from "@/components/CreditPanel";
 // §298: הגדרת תשלומים — פאנל עצמאי, כמו משלוח וזיכוי
@@ -64,7 +65,7 @@ export default async function AgentOrderDetailPage({
       // לא ידע אילו מהם מועדפים.
       items: {
         include: {
-          product: { select: { isFavorite: true } },
+          product: { select: { isFavorite: true, saleType: true } },
         },
       },
       customer: {
@@ -411,6 +412,19 @@ export default async function AgentOrderDetailPage({
             ⚖️ תיקון משקל בטבלה
           </a>
         )}
+        {/* 🔒 נעילה מיד — בלי לעבור לטבלה (שנעולה אחרי סגירת המכירה) */}
+        <LockOrderPanel
+          orderId={order.id}
+          closedAt={order.agentClosedAt?.toISOString() ?? null}
+          weightsLockedAt={order.weightsLockedAt?.toISOString() ?? null}
+          finalTotal={finalTotal}
+          paymentStatus={order.paymentStatus}
+          cancelled={order.status === "CANCELLED"}
+          unitsOnly={
+            order.items.some((i) => !i.isCancelled) &&
+            order.items.every((i) => i.isCancelled || i.product?.saleType === "UNIT")
+          }
+        />
         {/* לקוח + סטטוס */}
         <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-4">
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
