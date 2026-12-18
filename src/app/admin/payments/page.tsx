@@ -20,6 +20,7 @@ import {
 import { INSTALLMENT_OPTIONS } from "@/lib/installments-lib";
 import { payStatusLabel, payStatusColor, payStatusNeedsAttention } from "@/lib/pay-status-lib";
 import { DebtsView } from "./DebtsView";
+import { MoneyTabs } from "@/components/MoneyTabs";
 import { explainChargeError, blockedCardReason } from "@/lib/charge-error-lib";
 import { canChargeCard } from "@/lib/card-expiry-lib";
 
@@ -700,6 +701,7 @@ export default function PaymentsPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto">
+      <MoneyTabs hub="collect" />
       {/* כותרת + סיכום */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
         <div>

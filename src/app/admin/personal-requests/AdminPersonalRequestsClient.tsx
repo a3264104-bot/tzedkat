@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 // §200: תאריכים בשעון ישראל — השרת רץ ב-UTC
 import { fmtDate } from "@/lib/date-lib";
 import { PersonalRequestMessages } from "@/components/PersonalRequestMessages";
@@ -15,7 +17,9 @@ import { AdminPageHeader } from "@/components/AdminPageHeader";
 type Request = {
   id: string;
   requestNumber: number;
+  customerId: string;
   customerName: string;
+  typedName: string | null;
   phone: string;
   notes: string | null;
   status: string;
@@ -49,6 +53,9 @@ export default function AdminPersonalRequestsClient() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [updating, setUpdating] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+  // אותו מסך משמש גם נציג — כרטיס הלקוח שלו בכתובת אחרת
+  const inAgent = usePathname()?.startsWith("/agent") ?? false;
 
   useEffect(() => {
     load();
@@ -109,7 +116,19 @@ export default function AdminPersonalRequestsClient() {
     }
   }
 
+  const s = search.trim();
+  const digits = s.replace(/\D/g, "");
   const filtered = requests.filter((r) => {
+    // בחיפוש מחפשים בכל הבקשות, גם אלה שהושלמו
+    if (s) {
+      return (
+        r.customerName.includes(s) ||
+        !!r.typedName?.includes(s) ||
+        !!r.pointName?.includes(s) ||
+        String(r.requestNumber) === s ||
+        (digits.length >= 3 && r.phone.replace(/\D/g, "").includes(digits))
+      );
+    }
     if (filter === "ALL") return true;
     if (filter === "ACTIVE") return r.status !== "DONE" && r.status !== "CANCELLED";
     return r.status === filter;
@@ -132,7 +151,14 @@ export default function AdminPersonalRequestsClient() {
 
       <div className="space-y-3">
         {/* פילטרים */}
-        <div className="card p-3">
+        <div className="card p-3 space-y-2">
+          <input
+            className="input"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="חיפוש: שם, טלפון, נקודה או מספר בקשה"
+            aria-label="חיפוש בבקשות"
+          />
           <div className="flex gap-2 flex-wrap">
             <button
               onClick={() => setFilter("ACTIVE")}
@@ -174,7 +200,7 @@ export default function AdminPersonalRequestsClient() {
         {loading ? (
           <div className="text-center text-zinc-500 py-8">טוען...</div>
         ) : filtered.length === 0 ? (
-          <div className="card p-6 text-center text-zinc-500">אין בקשות בקטגוריה זו.</div>
+          <div className="card p-6 text-center text-zinc-500">{s ? "לא נמצאו בקשות." : "אין בקשות בקטגוריה זו."}</div>
         ) : (
           <div className="space-y-3">
             {filtered.map((r) => {
@@ -218,7 +244,19 @@ export default function AdminPersonalRequestsClient() {
                     <div className="text-sm space-y-1">
                       <div>
                         <span className="text-zinc-500">לקוח:</span>{" "}
-                        <strong>{r.customerName}</strong>
+                        <Link
+                          href={
+                            inAgent
+                              ? `/agent/customer/${r.customerId}`
+                              : `/admin/customers?openCustomer=${encodeURIComponent(r.customerId)}`
+                          }
+                          className="font-bold text-brand-slatedark underline"
+                        >
+                          {r.customerName}
+                        </Link>
+                        {r.typedName && (
+                          <span className="text-zinc-500"> (כתב בבקשה: {r.typedName})</span>
+                        )}
                       </div>
                       <div>
                         <span className="text-zinc-500">טלפון:</span>{" "}
@@ -226,11 +264,10 @@ export default function AdminPersonalRequestsClient() {
                           {r.phone}
                         </a>
                       </div>
-                      {r.pointName && (
-                        <div>
-                          <span className="text-zinc-500">נקודה:</span> {r.pointName}
-                        </div>
-                      )}
+                      <div>
+                        <span className="text-zinc-500">נקודת חלוקה:</span>{" "}
+                        {r.pointName ?? "לא משויך לנקודה"}
+                      </div>
                       {r.notes && (
                         <div>
                           <span className="text-zinc-500">הערות:</span> {r.notes}

@@ -5,7 +5,7 @@
 // ⚠️ מקופל כברירת מחדל ונטען רק בפתיחה: רוב הפתיחות של הכרטיס הן
 // לעריכה או להזמנה, ואין טעם למשוך 200 הזמנות בכל פעם.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { fmt } from "@/lib/pricing";
 import { payStatusLabel, payStatusColor } from "@/lib/pay-status-lib";
@@ -84,10 +84,26 @@ export function CustomerOrderHistory({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function toggle() {
+  // חזרו מהזמנה? ההיסטוריה נפתחת שוב, כמו שהייתה (history=1 בכתובת)
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("history") === "1") {
+      setOpen(true);
+      load();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function toggle() {
     const next = !open;
     setOpen(next);
-    if (!next || data) return;
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("history", "1");
+    else url.searchParams.delete("history");
+    window.history.replaceState(null, "", url.toString());
+    if (next && !data) load();
+  }
+
+  async function load() {
     setLoading(true);
     setError("");
     try {

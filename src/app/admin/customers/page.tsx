@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { Modal, Field } from "@/components/AdminModal";
 import { AdminAddCustomerButton } from "@/components/AdminAddCustomerButton";
@@ -110,9 +110,26 @@ export default function AdminCustomersPage() {
   const [pendingOpenId, setPendingOpenId] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("openCustomer");
+    const p = new URLSearchParams(window.location.search);
+    const id = p.get("openCustomer");
     if (id) setPendingOpenId(id);
+    const q = p.get("q");
+    if (q) setQuery(q);
+
+    // ⬅️ "אחורה" כשכרטיס פתוח סוגר את הכרטיס — ולא יוצא מהמסך.
+    // וחזרה מהזמנה פותחת שוב את הכרטיס שממנו יצאו.
+    const onPop = () => {
+      if (window.location.pathname !== "/admin/customers") return;
+      pushedRef.current = false;
+      const back = new URLSearchParams(window.location.search).get("openCustomer");
+      if (back) setPendingOpenId(back);
+      else setEditing(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, []);
+  /** הכרטיס הפתוח הוסיף צעד להיסטוריה של הדפדפן */
+  const pushedRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Customer | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -344,12 +361,8 @@ export default function AdminCustomersPage() {
     setPendingOpenId(null);
 
     (async () => {
-      // ניקוי הכתובת מיד, כדי שרענון לא יפתח שוב
-      if (typeof window !== "undefined") {
-        const url = new URL(window.location.href);
-        url.searchParams.delete("openCustomer");
-        window.history.replaceState({}, "", url.toString());
-      }
+      // ⚠️ הכתובת נשארת עם openCustomer כל עוד הכרטיס פתוח — כך "חזרה"
+      // מהזמנה מוצאת אותו. היא מתנקה בסגירה (closeEdit).
 
       // קודם מנסים מהרשימה - אם הוא שם, זה מיידי
       const inList = customers.find((c) => c.id === id);
@@ -398,6 +411,34 @@ export default function AdminCustomersPage() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
+
+  /** סגירת הכרטיס: חוזרים צעד אחורה, או מנקים את הכתובת אם הגיעו ישירות */
+  function closeEdit() {
+    setEditing(null);
+    if (pushedRef.current) {
+      pushedRef.current = false;
+      window.history.back();
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("openCustomer");
+    url.searchParams.delete("history");
+    window.history.replaceState(null, "", url.toString());
+  }
+
+  /** לחיצה על לקוח ברשימה — הכרטיס הוא צעד משלו, עם החיפוש שהיה */
+  function openFromList(c: Customer) {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("openCustomer");
+    url.searchParams.delete("history");
+    if (query.trim()) url.searchParams.set("q", query.trim());
+    else url.searchParams.delete("q");
+    window.history.replaceState(null, "", url.toString());
+    url.searchParams.set("openCustomer", c.id);
+    window.history.pushState(null, "", url.toString());
+    pushedRef.current = true;
+    openEdit(c);
+  }
 
   function openEdit(c: Customer) {
     setEditing(c);
@@ -541,7 +582,7 @@ export default function AdminCustomersPage() {
       setConvertingToAgent(false);
       await reload();
       // סגירת מודאל
-      setTimeout(() => setEditing(null), 1500);
+      setTimeout(closeEdit, 1500);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -1052,7 +1093,7 @@ export default function AdminCustomersPage() {
                         {c.activeOrderId ? `📦 #${c.activeOrderNumber}` : "🛒 הזמנה"}
                       </a>
                       <button
-                        onClick={() => openEdit(c)}
+                        onClick={() => openFromList(c)}
                         className="text-brand-rust text-xs font-medium hover:underline"
                       >
                         עריכה
@@ -1195,7 +1236,7 @@ export default function AdminCustomersPage() {
                                 : "🛒 הזמנה"}
                             </a>
                             <button
-                              onClick={() => openEdit(c)}
+                              onClick={() => openFromList(c)}
                               className="text-brand-rust text-xs font-medium hover:underline"
                             >
                               עריכה
@@ -1213,7 +1254,7 @@ export default function AdminCustomersPage() {
       )}
 
       {editing && (
-        <Modal onClose={() => setEditing(null)} title={`עריכת לקוח: ${editing.name}`}>
+        <Modal onClose={closeEdit} title={`עריכת לקוח: ${editing.name}`}>
           <div className="space-y-3">
             {/* §52: באנר בולט כשהלקוח לא פעיל - כדי שהמנהל לא יבזבז
                 זמן על עריכה ואז יתפלא למה הוא לא מקבל מיילים */}
@@ -1250,6 +1291,7 @@ export default function AdminCustomersPage() {
 
             {/* היסטוריית ההזמנות — כל המכירות, בלי לעבור למסך ההזמנות */}
             <CustomerOrderHistory
+              key={editing.id}
               customerId={editing.id}
               orderCount={editing.orderCount}
               debtBalance={Number((editing as any).debtBalance ?? 0)}

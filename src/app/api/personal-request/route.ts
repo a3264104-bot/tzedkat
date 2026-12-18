@@ -15,6 +15,9 @@ import { canChargeCard } from "@/lib/card-expiry-lib";
 const FROM_ADDRESS = "צדקת רבותינו <orders@tzidkat.com>";
 const ADMIN_EMAIL = "m5402088@gmail.com";
 
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 function getResend() {
   return createMailer();
 }
@@ -64,6 +67,9 @@ export async function POST(req: Request) {
         isActive: true,
         // §396: נקודה שבועית — אין הזמנה אישית
         defaultPointId: true,
+        // להתרעה למנהל: מי הלקוח ולאיזו נקודה הוא שייך
+        name: true,
+        defaultPoint: { select: { name: true } },
       },
     });
 
@@ -174,19 +180,28 @@ export async function POST(req: Request) {
             `• ${it.productName} × ${it.quantity}${it.isSingle ? " (בודדים)" : ""}`
         )
         .join("<br>");
+      // השם הרשום, ואם הלקוח הקליד שם אחר — גם הוא
+      const fullName =
+        customerRecord.name && customerRecord.name !== customerName
+          ? `${customerRecord.name} (כתב: ${customerName})`
+          : customerName;
+      const pointName = customerRecord.defaultPoint?.name ?? "לא משויך לנקודה";
       await getResend().emails.send({
         from: FROM_ADDRESS,
         to: ADMIN_EMAIL,
-        subject: `בקשה אישית חדשה #${request.requestNumber}`,
+        subject: `בקשה אישית #${request.requestNumber} — ${customerRecord.name || customerName} · ${pointName}`.replace(/[\r\n]+/g, " "),
         html: `<div dir="rtl" style="font-family:Arial,sans-serif;padding:16px;">
           <h2 style="color:#C0461E;">בקשה אישית חדשה #${request.requestNumber}</h2>
-          <p><strong>לקוח:</strong> ${customerName}</p>
-          <p><strong>טלפון:</strong> ${phone}</p>
-          ${notes ? `<p><strong>הערות:</strong> ${notes}</p>` : ""}
+          <p><strong>לקוח:</strong> ${esc(fullName)}</p>
+          <p><strong>נקודת חלוקה:</strong> ${esc(pointName)}</p>
+          <p><strong>טלפון:</strong> ${esc(phone)}</p>
+          ${notes ? `<p><strong>הערות:</strong> ${esc(notes)}</p>` : ""}
           <h3>פריטים:</h3>
           <p>${itemsList}</p>
           <p style="margin-top:20px;color:#666;">
             <a href="https://tzidkat.com/admin/personal-requests">לניהול בקשות אישיות</a>
+            &nbsp;·&nbsp;
+            <a href="https://tzidkat.com/admin/customers?openCustomer=${customerId}">לכרטיס הלקוח</a>
           </p>
         </div>`,
       });

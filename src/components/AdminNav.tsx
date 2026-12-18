@@ -82,7 +82,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       // 🧭 ארבעה מסכים, כל אחד עונה על שאלה אחת. המסכים הישנים לא נעלמו —
       // הם לשוניות בתוך המסך שלהם (MoneyTabs), והקישורים אליהם עובדים.
-      { href: "/admin/payments", label: "גבייה — את מי לחייב", icon: "💳" },
+      { href: "/admin/payments", label: "גבייה — את מי לחייב", icon: "💳", also: ["/admin/collect-list"] },
       { href: "/admin/agent-income", label: "כמה נכנס", icon: "📥", also: ["/admin/payment-audit"] },
       {
         href: "/admin/debts",

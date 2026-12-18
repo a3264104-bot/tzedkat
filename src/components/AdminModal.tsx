@@ -12,7 +12,11 @@ export function Modal({
       <div className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl max-h-[92vh] overflow-y-auto">
         <div className="sticky top-0 bg-white flex items-center justify-between p-4 border-b">
           <h3 className="font-bold text-brand-slatedark">{title}</h3>
-          <button onClick={onClose} className="text-2xl leading-none text-zinc-400">
+          <button
+            onClick={onClose}
+            aria-label="סגור"
+            className="min-w-[44px] min-h-[44px] text-2xl leading-none text-zinc-500"
+          >
             ×
           </button>
         </div>

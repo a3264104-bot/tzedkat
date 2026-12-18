@@ -23,6 +23,7 @@ import {
   fmt,
 } from "@/lib/pricing";
 import { payStatusLabel } from "@/lib/pay-status-lib";
+import BackButton from "@/components/BackButton";
 import { chargeErrorText } from "@/lib/charge-error-lib";
 import { canChargeCard } from "@/lib/card-expiry-lib";
 import { OrderStatusPanel } from "@/components/OrderStatusPanel";
@@ -323,7 +324,13 @@ export default function OrderDetail() {
   return (
     <div className="space-y-5 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-        <h1 className="text-2xl font-extrabold text-brand-slatedark">הזמנה #{order.orderNumber}</h1>
+        <div className="flex items-center gap-3">
+          <BackButton
+            fallback="/admin/orders"
+            className="min-h-[40px] px-3 rounded-lg border border-zinc-300 bg-white text-sm font-bold text-brand-slatedark hover:bg-zinc-50"
+          />
+          <h1 className="text-2xl font-extrabold text-brand-slatedark">הזמנה #{order.orderNumber}</h1>
+        </div>
         <div className="flex flex-wrap gap-1.5">
           <button onClick={() => window.print()} className="btn-ghost btn-sm">
             הדפס

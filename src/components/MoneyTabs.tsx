@@ -8,6 +8,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const HUBS = {
+  collect: [
+    { href: "/admin/payments", label: "💳 חיוב" },
+    { href: "/admin/collect-list", label: "📋 לא עבר ומזומן" },
+  ],
   income: [
     { href: "/admin/agent-income", label: "📥 כמה נכנס" },
     { href: "/admin/payment-audit", label: "🗒️ יומן מזומן" },
