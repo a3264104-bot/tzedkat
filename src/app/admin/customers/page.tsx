@@ -1249,7 +1249,11 @@ export default function AdminCustomersPage() {
             </a>
 
             {/* היסטוריית ההזמנות — כל המכירות, בלי לעבור למסך ההזמנות */}
-            <CustomerOrderHistory customerId={editing.id} orderCount={editing.orderCount} />
+            <CustomerOrderHistory
+              customerId={editing.id}
+              orderCount={editing.orderCount}
+              debtBalance={Number((editing as any).debtBalance ?? 0)}
+            />
 
             {/* §173: שם פרטי ומשפחה.
                 
