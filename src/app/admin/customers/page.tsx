@@ -12,6 +12,8 @@ import { UpdateCardModal } from "@/components/UpdateCardButton";
 // §331: רישום חוב — אותו רכיב של מסך ההזמנה
 import { DebtPanel } from "@/components/DebtPanel";
 import { CustomerCreditPanel } from "@/components/CustomerCreditPanel";
+import { blockedCardReason } from "@/lib/charge-error-lib";
+import { canChargeCard } from "@/lib/card-expiry-lib";
 
 type Customer = {
   id: string;
@@ -216,6 +218,30 @@ export default function AdminCustomersPage() {
     )
       return;
     await setPaymentPref("CREDIT", true);
+  }
+
+  // 💳 שחרור כרטיס שסומן כנדחה, כשהמנהל יודע שהוא תקין
+  async function releaseCard() {
+    if (!editing) return;
+    if (!window.confirm(`הכרטיס של ${editing.name} תקין?\n\nהלקוח יוכל שוב להזמין, ואפשר יהיה לחייב אותו.`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/customers/${editing.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cardNeedsUpdate: false }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "שגיאה");
+      setEditing((e) => (e ? { ...e, cardNeedsUpdate: false } : e));
+      setSuccessMsg("הכרטיס שוחרר — אפשר להזמין ולחייב");
+      await reload();
+    } catch (e: any) {
+      setError(e.message || "שגיאה בשחרור הכרטיס");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function setPaymentPref(pref: "CASH" | "CREDIT", revertSaleCashOrders = false) {
@@ -1355,7 +1381,17 @@ export default function AdminCustomersPage() {
                     )}
                     {editing.cardNeedsUpdate && (
                       <div className="mt-1 text-orange-700 text-xs font-bold">
-                        ⚠️ הכרטיס דורש עדכון — לא ניתן לחייב איתו
+                        ⚠️ {blockedCardReason(editing.cardExpiry)}
+                        {canChargeCard(editing.cardExpiry) && (
+                          <button
+                            type="button"
+                            onClick={releaseCard}
+                            disabled={saving}
+                            className="block mt-2 px-3 py-2 rounded-lg bg-emerald-700 text-white disabled:opacity-40"
+                          >
+                            🔓 הכרטיס תקין — לשחרר
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

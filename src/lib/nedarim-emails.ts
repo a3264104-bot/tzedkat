@@ -167,12 +167,39 @@ export async function sendCardUpdateNeededEmail(params: {
   orderNumber: number;
   finalTotal: number;
   reason?: string;
+  /** מסגרת מלאה: הכרטיס תקין, לא מבקשים להחליף אותו */
+  limit?: boolean;
 }): Promise<{ ok: boolean; error?: string }> {
   try {
     const settings = await getSettings();
     if (!settings.sendEmailToCustomer) return { ok: true };
 
     const { to, customerName, orderNumber } = params;
+
+    if (params.limit) {
+      const limitBody = `
+      <p>שלום ${escapeHtml(customerName)},</p>
+      <div style="background:#fef2f2;border-radius:10px;padding:16px;margin:16px 0;border-right:4px solid #C0461E;">
+        <p style="margin:0;color:#991b1b;font-weight:600;">
+          חיוב הזמנה #${orderNumber} לא עבר.
+        </p>
+        <p style="margin:8px 0 0 0;color:#7f1d1d;font-size:14px;">
+          חברת האשראי לא אישרה את הסכום. בדרך כלל זה אומר שהמסגרת מלאה.
+        </p>
+      </div>
+      <p><strong>אין צורך להזין את הכרטיס מחדש.</strong> כדאי לוודא שיש מסגרת פנויה, וננסה לחייב שוב.</p>
+      <p style="color:#888;font-size:13px;">
+        אם קיבלת כרטיס חדש עם תוקף אחר, אפשר לעדכן אותו
+        <a href="${APP_URL}/account">באזור האישי</a>. לכל שאלה ניתן לפנות אלינו.
+      </p>`;
+      await getResend().emails.send({
+        from: FROM_ADDRESS,
+        to,
+        subject: `חיוב הזמנה #${orderNumber} לא עבר - צדקת רבותינו`,
+        html: baseTemplate(`החיוב לא עבר - #${orderNumber}`, limitBody),
+      });
+      return { ok: true };
+    }
 
     const body = `
       <p>שלום ${escapeHtml(customerName)},</p>

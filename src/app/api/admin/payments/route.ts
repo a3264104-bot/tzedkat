@@ -1,3 +1,4 @@
+import { blockedCardReason } from "@/lib/charge-error-lib";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 // §396: סינון לפי סוג מכירה (רגילה / שבועית)
@@ -140,6 +141,9 @@ export async function GET(req: NextRequest) {
         whereClause.AND = [
           { OR: [{ agentClosedAt: { not: null } }, { weightsLockedAt: { not: null } }] },
         ];
+      } else if (statusParam === "declined") {
+        // ❌ כל אשראי שלא עבר — גם "לנסות שוב" וגם "צריך כרטיס חדש"
+        whereClause.paymentStatus = { in: ["FAILED", "CARD_UPDATE_NEEDED"] };
       } else if (statusParam === "unlocked") {
         // ⏳ נשקל (יש סכום) — אבל עוד לא ננעל. לא לחיוב עדיין.
         whereClause.finalTotal = { gt: 0 };
@@ -339,7 +343,15 @@ export async function GET(req: NextRequest) {
         amountPaid: true,
         agentClosedAt: true,
         weightsLockedAt: true,
-        customer: { select: { paymentToken: true, paymentPreference: true } },
+        lastChargeError: true,
+        customer: {
+          select: {
+            paymentToken: true,
+            paymentPreference: true,
+            cardNeedsUpdate: true,
+            cardExpiry: true,
+          },
+        },
       },
     });
     const blocked = blockedRows
@@ -364,6 +376,9 @@ export async function GET(req: NextRequest) {
           reason = "אין כרטיס שמור";
         } else if (!o.agentClosedAt && !o.weightsLockedAt) {
           reason = "⏳ נשקל אבל לא ננעל — הנציג עוד לא סימן ✓";
+        } else if (o.customer?.cardNeedsUpdate) {
+          // 💳 קודם נכנס לסבב ונכשל בכל פעם מחדש
+          reason = blockedCardReason(o.customer.cardExpiry, o.lastChargeError);
         }
         if (!reason) return null;
         return {

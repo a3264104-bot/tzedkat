@@ -20,6 +20,8 @@ import {
 import { INSTALLMENT_OPTIONS } from "@/lib/installments-lib";
 import { payStatusLabel, payStatusColor, payStatusNeedsAttention } from "@/lib/pay-status-lib";
 import { DebtsView } from "./DebtsView";
+import { explainChargeError, blockedCardReason } from "@/lib/charge-error-lib";
+import { canChargeCard } from "@/lib/card-expiry-lib";
 
 // מבנה PayOrder כפי שמוחזר מ-/api/admin/payments
 type PayOrder = {
@@ -91,8 +93,7 @@ const FILTER_OPTIONS: { value: string; label: string }[] = [
   { value: "chargeable", label: "💳 מוכן לחיוב — נשקל וננעל ✓" },
   { value: "unlocked", label: "⏳ נשקל — חסר ✓ של הנציג" },
   { value: "AWAITING_WEIGHING", label: "⚖️ טרם נשקל" },
-  { value: "FAILED", label: "❌ חיוב נכשל" },
-  { value: "CARD_UPDATE_NEEDED", label: "🪪 נדרש עדכון כרטיס" },
+  { value: "declined", label: "❌ אשראי שלא עבר" },
   // §389: תשלום חלקי — מי שנותרה לו יתרה, מכל שיטה
   { value: "PARTIALLY_PAID", label: "⚠️ שולם חלקית — נותרה יתרה" },
   // §383: לקוחות מזומן — לסימון תשלום בחלוקה
@@ -422,7 +423,7 @@ export default function PaymentsPage() {
     await handleCharge(order, amt);
   }
 
-  async function handleCharge(order: PayOrder, chargeOverride?: number) {
+  async function handleCharge(order: PayOrder, chargeOverride?: number, retryCard = false) {
     const amount = order.finalTotal;
     if (amount === null) {
       setMessage({ text: "אין מחיר סופי - לא ניתן לחייב", type: "error" });
@@ -469,6 +470,8 @@ export default function PaymentsPage() {
           installments: instOf(order),
           // §390: amount — חיוב חלקי. בלעדיו נגבית היתרה המלאה.
           ...(chargeOverride != null ? { amount: chargeOverride } : {}),
+          // 💳 ניסיון נוסף בכרטיס שנדחה
+          ...(retryCard ? { retryCard: true } : {}),
         }),
       });
       const data = await res.json();
@@ -632,6 +635,8 @@ export default function PaymentsPage() {
     if (isCash && !partiallyPaidWithCard) return false;
     // ⚠️ בלי כרטיס — החיוב ייכשל בוודאות
     if (!o.customer?.hasToken) return false;
+    // 💳 כרטיס שצריך להחליף — מופיע ב"לא ייכללו" עם הסיבה
+    if (o.customer.cardNeedsUpdate) return false;
     // ⚠️ הזמנה ריקה — כל הפריטים בוטלו, ונשארו דמי הטיפול.
     //
     // ⚠️ לפי פריטים ולא לפי סכום: סף של ₪5 היה חותך גם הזמנה
@@ -971,28 +976,24 @@ export default function PaymentsPage() {
 
                   {batchFailed.length > 0 && (
                     <>
-                      <div className="space-y-0.5 max-h-40 overflow-y-auto">
+                      <div className="space-y-0.5 max-h-60 overflow-y-auto">
                         {batchFailed.map((l, i) => (
-                          <div key={i} className="text-xs flex justify-between gap-2">
-                            <span className="font-bold text-red-800 truncate">
-                              {l.name}
-                            </span>
-                            <span className="text-zinc-600 shrink-0 text-[11px]">
-                              {l.msg}
-                            </span>
+                          <div key={i} className="text-xs py-1 border-b border-zinc-200 last:border-0">
+                            <div className="font-bold text-red-800">{l.name}</div>
+                            <div className="text-zinc-600">{l.msg}</div>
                           </div>
                         ))}
                       </div>
                       <div className="flex gap-2 mt-2 pt-2 border-t border-zinc-200">
                         <button
                           onClick={() => {
-                            setFilter("CARD_UPDATE_NEEDED");
+                            setFilter("declined");
                             setChargePoint("");
                             setBatchLog([]);
                           }}
                           className="text-xs font-bold text-orange-800 bg-orange-100 hover:bg-orange-200 px-3 py-1.5 rounded-lg"
                         >
-                          ⚠️ לטיפול בכרטיסים שנדחו
+                          ⚠️ לטיפול במי שלא עבר
                         </button>
                         <button
                           onClick={() => setBatchLog([])}
@@ -1258,6 +1259,7 @@ export default function PaymentsPage() {
               onCharge={() => handleCharge(o)}
               onDone={fetchOrders}
               onChargePartial={() => handleChargePartial(o)}
+              onRetryCard={() => handleCharge(o, undefined, true)}
               isCharging={charging === o.id}
               // §260: הפריסה שנבחרה לשורה זו
               currentInstallments={instOf(o)}
@@ -1278,6 +1280,7 @@ function OrderCard({
   onCharge,
   onDone,
   onChargePartial,
+  onRetryCard,
   isCharging,
   currentInstallments,
   onInstallmentsChange,
@@ -1295,6 +1298,8 @@ function OrderCard({
   onDone?: () => void;
   /** §390: חיוב סכום חלקי */
   onChargePartial?: () => void;
+  /** 💳 ניסיון נוסף בכרטיס שנדחה */
+  onRetryCard?: () => void;
   isCharging: boolean;
   /** §260: מספר התשלומים שנבחר לשורה הזו */
   currentInstallments: number;
@@ -1327,6 +1332,8 @@ function OrderCard({
     order.orderStatus !== "CANCELLED" &&
     canCharge(order.paymentStatus, order.finalTotal, order.paymentStatus);
   const cardBlocked = order.customer.cardNeedsUpdate;
+  const cardExpired = !canChargeCard(order.customer.cardExpiry);
+  const declineInfo = explainChargeError(order.lastChargeError, order.customer.cardExpiry);
   const hasFinalTotal = order.finalTotal !== null;
 
   return (
@@ -1443,10 +1450,12 @@ function OrderCard({
       {/* שגיאה אחרונה */}
       {order.lastChargeError && (
         <div className="mt-3 bg-red-50 border border-red-200 rounded-lg p-2.5 text-xs text-red-800">
-          <div className="font-medium mb-0.5">
-            שגיאת חיוב אחרונה{order.lastChargeAt ? ` (${fmtDate(order.lastChargeAt)})` : ""}:
+          <div className="font-bold text-sm">{declineInfo?.title ?? order.lastChargeError}</div>
+          {declineInfo && <div className="mt-0.5">{declineInfo.advice}</div>}
+          <div className="mt-1 text-[11px] text-red-700/70">
+            {order.lastChargeAt ? `${fmtDate(order.lastChargeAt)} · ` : ""}
+            תשובת חברת האשראי: {order.lastChargeError}
           </div>
-          <div className="font-mono">{order.lastChargeError}</div>
         </div>
       )}
 
@@ -1575,8 +1584,17 @@ function OrderCard({
           {cardBlocked && (
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs text-orange-700">
-                הכרטיס נדחה — לא ניתן לחייב עד שהלקוח יזין כרטיס חדש
+                {blockedCardReason(order.customer.cardExpiry, order.lastChargeError)}
               </span>
+              {showCharge && !isCashOrder && !cardExpired && onRetryCard && (
+                <button
+                  onClick={onRetryCard}
+                  disabled={isCharging || !order.customer.hasToken}
+                  className="text-xs font-bold text-white bg-brand-rust px-3 py-2 rounded-lg disabled:opacity-40"
+                >
+                  {isCharging ? "מחייב..." : "🔁 נסה שוב עם אותו כרטיס"}
+                </button>
+              )}
               {/* §387: 📧 שליחה מחדש.
                   
                   המייל נשלח אוטומטית בכישלון (§19), אבל: לא ראה,
@@ -1591,6 +1609,15 @@ function OrderCard({
                 />
               )}
             </div>
+          )}
+          {/* מסגרת מלאה: הכרטיס פתוח לחיוב, ואפשר גם להודיע ללקוח */}
+          {!cardBlocked && order.paymentStatus === "FAILED" && declineInfo?.kind === "LIMIT" && (
+            <ResendCardFailedButton
+              orderId={order.id}
+              customerName={order.customerName}
+              hasEmail={!!order.customer?.email}
+              limit
+            />
           )}
           {!hasFinalTotal && (
             <span className="text-xs text-amber-700">יש לקבוע מחיר סופי לפני חיוב</span>
@@ -1727,16 +1754,26 @@ function ResendCardFailedButton({
   orderId,
   customerName,
   hasEmail,
+  limit = false,
 }: {
   orderId: string;
   customerName: string;
   hasEmail: boolean;
+  /** מסגרת מלאה — המייל לא מבקש כרטיס חדש */
+  limit?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
 
   async function send() {
-    if (!window.confirm(`לשלוח ל${customerName} תזכורת לעדכן כרטיס?`)) return;
+    if (
+      !window.confirm(
+        limit
+          ? `לשלוח ל${customerName} מייל שהחיוב לא עבר, כנראה בגלל מסגרת מלאה?`
+          : `לשלוח ל${customerName} תזכורת לעדכן כרטיס?`
+      )
+    )
+      return;
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/orders/${orderId}/notify-card-failed`, {
@@ -1764,7 +1801,7 @@ function ResendCardFailedButton({
       disabled={busy}
       className="text-xs font-bold text-orange-800 bg-orange-100 hover:bg-orange-200 px-2 py-1 rounded-lg disabled:opacity-40"
     >
-      {busy ? "..." : "📧 שלח תזכורת"}
+      {busy ? "..." : limit ? "📧 הודע ללקוח" : "📧 שלח תזכורת"}
     </button>
   );
 }

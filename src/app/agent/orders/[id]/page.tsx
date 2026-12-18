@@ -14,6 +14,7 @@ import { auth } from "@/lib/auth";
 import { fmt } from "@/lib/pricing";
 import { formatItemQty, orderItemBadge, orderStageLabel } from "@/lib/order-display";
 import { payStatusLabel } from "@/lib/pay-status-lib";
+import { chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
 import AgentChargeButton from "./AgentChargeButton";
 import { AgentAddItemPanel } from "./AgentAddItemPanel";
 import { AgentCashPanel } from "./AgentCashPanel";
@@ -798,8 +799,9 @@ export default async function AgentOrderDetailPage({
 
           {order.lastChargeError && (
             <div className="bg-red-50 border border-red-200 rounded-lg p-2.5 text-xs text-red-800 mb-2">
-              <div className="font-medium mb-0.5">שגיאת חיוב אחרונה:</div>
-              <div className="font-mono">{order.lastChargeError}</div>
+              <div className="font-bold">
+                {chargeErrorText(order.lastChargeError, order.customer.cardExpiry)}
+              </div>
             </div>
           )}
 
@@ -965,7 +967,7 @@ export default async function AgentOrderDetailPage({
                 !hasToken
                   ? "אין כרטיס שמור ללקוח"
                   : order.customer.cardNeedsUpdate
-                    ? "הכרטיס דורש עדכון - לא ניתן לחייב"
+                    ? blockedCardReason(order.customer.cardExpiry, order.lastChargeError)
                     : finalTotal === null
                       ? "יש לקבוע מחיר סופי לפני חיוב"
                       : order.paymentStatus === "PAID"
