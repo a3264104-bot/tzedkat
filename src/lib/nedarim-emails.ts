@@ -243,8 +243,6 @@ export async function sendChargeSucceededEmail(params: {
   orderNumber: number;
   amountCharged: number;
   transactionId?: string;
-  pointName?: string;
-  deliveryDate?: string;
   /**
    * §357: מזהה ההזמנה — לשליפת הפירוט המלא.
    *
@@ -260,7 +258,7 @@ export async function sendChargeSucceededEmail(params: {
     const settings = await getSettings();
     if (!settings.sendEmailToCustomer) return { ok: true };
 
-    const { to, customerName, orderNumber, amountCharged, transactionId, pointName, deliveryDate, orderId } = params;
+    const { to, customerName, orderNumber, amountCharged, transactionId, orderId } = params;
 
     // §357: 🧾 **הפירוט המלא — אותה לוגיקה של §308 ו-§356.**
     //
@@ -389,13 +387,8 @@ export async function sendChargeSucceededEmail(params: {
       }
     }
 
+    // ⚠️ בלי נקודה ותאריך חלוקה: זו קבלה, והסחורה כבר חולקה
     const details: string[] = [];
-    if (pointName) {
-      details.push(`<p>נקודת חלוקה: <strong>${escapeHtml(pointName)}</strong></p>`);
-    }
-    if (deliveryDate) {
-      details.push(`<p>תאריך חלוקה: <strong>${escapeHtml(deliveryDate)}</strong></p>`);
-    }
     if (transactionId) {
       details.push(
         `<p style="color:#888;font-size:12px;">מס' עסקה: <span style="font-family:monospace;">${escapeHtml(transactionId)}</span></p>`

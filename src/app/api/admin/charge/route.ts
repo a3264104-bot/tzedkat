@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { chargeToken } from "@/lib/nedarim-lib";
 import { explainChargeError, chargeErrorText, blockedCardReason } from "@/lib/charge-error-lib";
 import { canChargeCard } from "@/lib/card-expiry-lib";
+import { needsLockBeforeCharge, NOT_LOCKED_ERROR } from "@/lib/order-lock-lib";
 import { sendChargeSucceededEmail, sendCardUpdateNeededEmail } from "@/lib/nedarim-emails";
 
 // ═══════════════════════════════════════════════════════════════════
@@ -73,7 +74,9 @@ function buildChargeAvour(input: {
   }
 
   // תאריך חלוקה
-  const date = (deliveryDate || "").trim();
+  // ⚠️ רק היום והתאריך. ההסבר שאחריהם ("יתכן והזמנות החלקים...") מיועד
+  // לפתיחת ההזמנה, וגם הקבלה של נדרים מציגה את הטקסט הזה.
+  const date = (deliveryDate || "").split(/\(|\s-\s/)[0].replace(/[\s.,]+$/, "").trim();
   if (date) {
     parts.push(`חלוקה: ${date}`);
   }
@@ -240,6 +243,10 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+    // 🔒 בלי נעילה אין חיוב — מכל מסך, גם למנהל
+    if (needsLockBeforeCharge(preOrder)) {
+      return NextResponse.json({ error: NOT_LOCKED_ERROR, code: "NOT_LOCKED" }, { status: 400 });
+    }
     // §60: לקוח מזומן - אין חיוב כרטיס בכלל, גם אם נשאר לו טוקן
     // (למשל נציג העביר אותו למזומן והטוקן נשמר לחזרה עתידית לאשראי).
     // בלי הבדיקה הזו לקוח מזומן בלי טוקן היה נופל על "customer has no
@@ -387,6 +394,9 @@ export async function POST(req: Request) {
         // סימן מזומן חלקי בדיוק באמצע — החיוב היה גובה את היתרה הישנה
         // (כפל), ודורס את amountPaid. עכשיו הנעילה נכשלת, והמנהל מרענן.
         amountPaid: preOrder.amountPaid,
+        // 🔒 מישהו פתח את ההזמנה לתיקון ברגע הזה — לא מחייבים
+        agentClosedAt: preOrder.agentClosedAt,
+        weightsLockedAt: preOrder.weightsLockedAt,
       },
       data: {
         paymentStatus: "CHARGING",
@@ -404,7 +414,7 @@ export async function POST(req: Request) {
       });
       return NextResponse.json(
         {
-          error: `cannot charge - order status has changed to ${fresh?.paymentStatus || "unknown"}`,
+          error: "ההזמנה השתנתה בינתיים. רענן את המסך ונסה שוב.",
           paymentStatus: fresh?.paymentStatus,
         },
         { status: 409 }
@@ -558,8 +568,6 @@ export async function POST(req: Request) {
           orderNumber: preOrder.orderNumber,
           amountCharged: chargeAmount,
           transactionId: successfulTransactionId,
-          pointName: preOrder.pointNameSnapshot || undefined,
-          deliveryDate: preOrder.deliveryDateSnapshot || undefined,
           // §357: הפירוט המלא — הלקוח לא תמיד קיבל מייל "מחיר
           // סופי" לפני (§303: השליחה ידנית).
           orderId,

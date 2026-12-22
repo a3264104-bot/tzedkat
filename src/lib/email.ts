@@ -454,7 +454,7 @@ export async function sendFinalPriceEmail(
   }
 }
 
-/** מייל ללקוח: התשלום התקבל וההזמנה אושרה. */
+/** מייל ללקוח: התשלום התקבל. קבלה בלבד — בלי נקודה ומועדי חלוקה. */
 export async function sendPaymentConfirmedEmail(
   order: OrderLike,
   customerEmail: string,
@@ -477,8 +477,6 @@ export async function sendPaymentConfirmedEmail(
             : ""
         }
       </div>
-      ${order.pointNameSnapshot ? `<p>נקודת חלוקה: <strong>${escapeHtml(order.pointNameSnapshot)}</strong></p>` : ""}
-      ${order.deliveryDateSnapshot ? `<p>תאריך חלוקה: <strong>${escapeHtml(order.deliveryDateSnapshot)}</strong></p>` : ""}
 
       ${buildItemsTable(order)}
 

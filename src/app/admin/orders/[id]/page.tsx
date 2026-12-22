@@ -25,6 +25,7 @@ import {
 import { payStatusLabel } from "@/lib/pay-status-lib";
 import BackButton from "@/components/BackButton";
 import { LockOrderPanel } from "@/components/LockOrderPanel";
+import { needsLockBeforeCharge, NOT_LOCKED_ERROR } from "@/lib/order-lock-lib";
 import { chargeErrorText } from "@/lib/charge-error-lib";
 import { canChargeCard } from "@/lib/card-expiry-lib";
 import { OrderStatusPanel } from "@/components/OrderStatusPanel";
@@ -103,6 +104,7 @@ export default function OrderDetail() {
   }
 
   const isPaid = order.paymentStatus === "PAID";
+  const needsLock = needsLockBeforeCharge(order);
   const hasFinalTotal = order.finalTotal !== null && order.finalTotal !== undefined;
 
   // §303: 📧 שליחת מייל **ידנית**.
@@ -480,7 +482,11 @@ export default function OrderDetail() {
           {!isPaid && (
             <div className="flex gap-2 flex-wrap">
               {/* 💳 כרטיס שנדחה בעבר ולא פג תוקפו — אפשר לנסות שוב */}
+              {hasFinalTotal && order.customer?.hasToken && needsLock && (
+                <span className="self-center text-sm font-bold text-amber-800">{NOT_LOCKED_ERROR}</span>
+              )}
               {hasFinalTotal &&
+                !needsLock &&
                 order.customer?.hasToken &&
                 order.customer?.cardNeedsUpdate &&
                 canChargeCard(order.customer?.cardExpiry) && (
@@ -493,7 +499,7 @@ export default function OrderDetail() {
                   </button>
                 )}
               {/* חיוב אוטומטי - אם יש כרטיס שמור */}
-              {hasFinalTotal && order.customer?.hasToken && !order.customer?.cardNeedsUpdate && (
+              {hasFinalTotal && !needsLock && order.customer?.hasToken && !order.customer?.cardNeedsUpdate && (
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => chargeNow(chargeInstallments)}
