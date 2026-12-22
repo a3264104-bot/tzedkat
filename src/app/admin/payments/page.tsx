@@ -19,6 +19,7 @@ import {
 // §296: מקור אמת יחיד לפריסה
 import { INSTALLMENT_OPTIONS } from "@/lib/installments-lib";
 import { payStatusLabel, payStatusColor, payStatusNeedsAttention } from "@/lib/pay-status-lib";
+import Link from "next/link";
 import { DebtsView } from "./DebtsView";
 import { MoneyTabs } from "@/components/MoneyTabs";
 import { explainChargeError, blockedCardReason } from "@/lib/charge-error-lib";
@@ -437,9 +438,6 @@ export default function PaymentsPage() {
       chargeOverride ??
       Math.max(0, Math.round((Number(amount) - paidSoFar) * 100) / 100);
     const confirmMsg =
-      (order.locked === false
-        ? `⚠️ ההזמנה עוד לא ננעלה — הנציג לא סימן ✓, והמשקלים עדיין יכולים להשתנות.\n\n`
-        : "") +
       `לחייב את הזמנה #${order.orderNumber}?\n\n` +
       `לקוח: ${order.customerName}\n` +
       (paidSoFar > 0
@@ -1319,6 +1317,8 @@ function OrderCard({
     !["PAID", "CHARGING", "REFUNDED", "CANCELLED", "DEBT_CARRIED", "PAYMENT_PENDING"].includes(
       order.paymentStatus
     );
+  // 🔒 בלי נעילה אין כפתורי חיוב (השרת חוסם גם הוא). שולם חלק — אפשר
+  const mustLock = awaitingLock && !(Number(order.amountPaid ?? 0) > 0);
   const statusLabel =
     order.orderStatus === "CANCELLED"
       ? "🚫 הזמנה מבוטלת"
@@ -1563,17 +1563,25 @@ function OrderCard({
             </>
           )}
           {/* §267: הכפתור לבדו מותנה — הבורר מוצג תמיד. */}
-          {showCharge && !isCashOrder && (
+          {showCharge && !isCashOrder && mustLock && (
+            <Link
+              href={`/admin/orders/${order.id}`}
+              className="px-4 py-2 border-2 border-amber-500 bg-amber-50 text-amber-900 rounded-lg text-sm font-bold"
+            >
+              🔒 קודם לנעול את ההזמנה ←
+            </Link>
+          )}
+          {showCharge && !isCashOrder && !mustLock && (
           <button
             onClick={onCharge}
             disabled={isCharging || cardBlocked || !hasFinalTotal || !order.customer.hasToken}
             className="px-4 py-2 bg-brand-rust text-white rounded-lg text-sm font-medium hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {isCharging ? "מחייב..." : awaitingLock ? "💳 גבה בכל זאת (לא ננעל)" : "💳 גבה עכשיו"}
+            {isCharging ? "מחייב..." : "💳 גבה עכשיו"}
           </button>
           )}
           {/* §390: 💳 חלקי — "תחייב 500, השאר מזומן". */}
-          {showCharge && !isCashOrder && onChargePartial && (
+          {showCharge && !isCashOrder && !mustLock && onChargePartial && (
             <button
               onClick={onChargePartial}
               disabled={isCharging || cardBlocked || !hasFinalTotal || !order.customer.hasToken}
@@ -1588,7 +1596,7 @@ function OrderCard({
               <span className="text-xs text-orange-700">
                 {blockedCardReason(order.customer.cardExpiry, order.lastChargeError)}
               </span>
-              {showCharge && !isCashOrder && !cardExpired && onRetryCard && (
+              {showCharge && !isCashOrder && !mustLock && !cardExpired && onRetryCard && (
                 <button
                   onClick={onRetryCard}
                   disabled={isCharging || !order.customer.hasToken}

@@ -417,15 +417,15 @@ export default async function AgentIndexPage() {
           <span className="text-zinc-400">←</span>
         </Link>
 
-        {/* ⚖️ משקלים של מכירות קודמות — בחירה לפי חודש */}
+        {/* 📚 כל המכירות שהיו — הזמנות, תשלומים ומשקלים */}
         <Link
-          href="/agent/weights"
+          href="/agent/sales"
           className="flex items-center justify-between gap-2 bg-white rounded-xl border-2 border-zinc-200 px-4 py-3 hover:border-brand-rust transition-colors"
         >
           <div className="text-right">
-            <div className="font-bold text-brand-slatedark">⚖️ היסטוריית משקלים</div>
+            <div className="font-bold text-brand-slatedark">📚 מכירות קודמות</div>
             <div className="text-[11px] text-zinc-500">
-              כל המשקלים שהוזנו, לפי חודש — לכל לקוח ולכל קרטון
+              כל המכירות שהיו: הזמנות, תשלומים ומשקלים
             </div>
           </div>
           <span className="text-zinc-400">←</span>

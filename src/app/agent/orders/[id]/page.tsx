@@ -19,6 +19,7 @@ import AgentChargeButton from "./AgentChargeButton";
 import { AgentAddItemPanel } from "./AgentAddItemPanel";
 import { AgentCashPanel } from "./AgentCashPanel";
 import { LockOrderPanel } from "@/components/LockOrderPanel";
+import { needsLockBeforeCharge, NOT_LOCKED_ERROR } from "@/lib/order-lock-lib";
 // §123: זיכוי ללקוח
 import { CreditPanel } from "@/components/CreditPanel";
 // §298: הגדרת תשלומים — פאנל עצמאי, כמו משלוח וזיכוי
@@ -338,6 +339,7 @@ export default async function AgentOrderDetailPage({
     hasToken &&
     !order.customer.cardNeedsUpdate &&
     finalTotal !== null &&
+    !needsLockBeforeCharge(order) &&
     order.paymentStatus !== "PAID" &&
     order.paymentStatus !== "CHARGING";
 
@@ -988,7 +990,9 @@ export default async function AgentOrderDetailPage({
                         ? "ההזמנה כבר שולמה"
                         : order.paymentStatus === "CHARGING"
                           ? "חיוב כבר בתהליך"
-                          : null
+                          : needsLockBeforeCharge(order)
+                            ? NOT_LOCKED_ERROR
+                            : null
               }
             />
           )}

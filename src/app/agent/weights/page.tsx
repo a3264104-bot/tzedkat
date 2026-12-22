@@ -32,7 +32,9 @@ export default function AgentWeightsPage() {
         const d = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(d.error || `שגיאה (${r.status})`);
         setSales(d.sales);
-        setSelected(d.sales[0]?.id ?? "");
+        // ?sale=… — הגיעו ממכירה מסוימת במסך "מכירות קודמות"
+        const want = new URLSearchParams(window.location.search).get("sale");
+        setSelected(d.sales.find((s: Sale) => s.id === want)?.id ?? d.sales[0]?.id ?? "");
       })
       .catch((e) => setError(e.message || "שגיאה"));
   }, []);
@@ -61,8 +63,8 @@ export default function AgentWeightsPage() {
     <div dir="rtl" className="min-h-screen bg-brand-cream pb-28">
       <header className="bg-brand-yellow border-b-4 border-brand-rust/20">
         <div className="mx-auto max-w-4xl px-4 py-4">
-          <Link href="/agent" className="text-xs font-bold text-brand-slate">
-            → לאזור הנציג
+          <Link href="/agent/sales" className="inline-block py-2 text-sm font-bold text-brand-slate">
+            → למכירות קודמות
           </Link>
           <h1 className="font-extrabold text-brand-slatedark text-lg">⚖️ היסטוריית משקלים</h1>
         </div>
