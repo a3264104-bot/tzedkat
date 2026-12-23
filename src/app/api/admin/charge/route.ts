@@ -43,9 +43,10 @@ const AVOUR_MAX_LEN = 250;
 
 // ─────────────────────────────────────────────────────────────
 // בונה את טקסט ה-"עבור" (Avour) שנדרים מציגים במייל למנהל כ"הערות".
-// כולל: מספר הזמנה, נקודת חלוקה (+עיר), תאריך חלוקה, ומספר הפריטים.
+// כולל: מספר הזמנה, נקודת חלוקה (+עיר), ומספר הפריטים.
+// ⚠️ בלי מועד חלוקה: הטקסט מופיע גם באישור התשלום שנדרים שולחים ללקוח.
 //
-// עדיפות קיצוץ: מספר ההזמנה, הנקודה והתאריך תמיד נכנסים (הכי חשובים למנהל).
+// עדיפות קיצוץ: מספר ההזמנה והנקודה תמיד נכנסים (הכי חשובים למנהל).
 // אם עדיין חורג מ-AVOUR_MAX_LEN - חותכים בזהירות ומוסיפים "…".
 //
 // שים לב: לא שולחים פירוט משקלים/מחירים per-item (לבקשת המשתמש) -
@@ -55,10 +56,9 @@ function buildChargeAvour(input: {
   orderNumber: number;
   pointName?: string | null;
   pointCity?: string | null;
-  deliveryDate?: string | null;
   itemCount: number;
 }): string {
-  const { orderNumber, pointName, pointCity, deliveryDate, itemCount } = input;
+  const { orderNumber, pointName, pointCity, itemCount } = input;
 
   const parts: string[] = [`הזמנה #${orderNumber}`];
 
@@ -73,17 +73,9 @@ function buildChargeAvour(input: {
     parts.push(`עיר: ${city}`);
   }
 
-  // תאריך חלוקה
-  // ⚠️ רק היום והתאריך. ההסבר שאחריהם ("יתכן והזמנות החלקים...") מיועד
-  // לפתיחת ההזמנה, וגם הקבלה של נדרים מציגה את הטקסט הזה.
-  const date = (deliveryDate || "").split(/\(|\s-\s/)[0].replace(/[\s.,]+$/, "").trim();
-  if (date) {
-    parts.push(`חלוקה: ${date}`);
-  }
-
   // מספר פריטים (ספירה בלבד, לא פירוט)
   if (itemCount > 0) {
-    parts.push(`${itemCount} פריטים`);
+    parts.push(itemCount === 1 ? "פריט אחד" : `${itemCount} פריטים`);
   }
 
   let avour = parts.join(" | ");
@@ -440,7 +432,6 @@ export async function POST(req: Request) {
       orderNumber: preOrder.orderNumber,
       pointName: preOrder.pointNameSnapshot || preOrder.point?.name || null,
       pointCity: preOrder.point?.city || null,
-      deliveryDate: preOrder.deliveryDateSnapshot || null,
       itemCount,
     });
 
